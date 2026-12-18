@@ -846,6 +846,74 @@ body {
   border-radius: 6px;
 }
 
+/* Soft-lock Friendly Retry Card */
+.softlock-card {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 19;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: rgba(255, 251, 240, 0.97);
+  border: 2.5px solid #e88856;
+  border-radius: 20px;
+  padding: 11px 14px;
+  box-shadow: 0 12px 28px rgba(68, 38, 16, 0.26);
+  max-width: calc(100% - 20px);
+  animation: cardPop 0.2s cubic-bezier(0.22, 1.3, 0.36, 1);
+}
+
+.softlock-icon {
+  font-size: 28px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.softlock-body {
+  min-width: 140px;
+}
+
+.softlock-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: #a64116;
+}
+
+.softlock-desc {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #6b4b32;
+}
+
+.softlock-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.btn-softlock-retry {
+  border: none;
+  border-radius: 13px;
+  background: linear-gradient(180deg, #f29d38 0%, #d9761c 100%);
+  color: #ffffff;
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  font-weight: 800;
+  padding: 9px 13px;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 3px 0 #a85610;
+}
+
+.btn-softlock-retry:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #a85610;
+}
+
 /* ==================== Bottom Team Member Board ==================== */
 .member-board {
   flex: 0 0 auto;

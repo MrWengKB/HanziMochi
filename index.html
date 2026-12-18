@@ -187,6 +187,19 @@
           结伴 <span class="kbd-hint">空格</span>
         </button>
       </div>
+
+      <!-- Soft-lock / Out-of-Resources Retry Card -->
+      <div id="softlock-card" class="softlock-card hidden" role="alert">
+        <div class="softlock-icon">🍄</div>
+        <div class="softlock-body">
+          <div class="softlock-title">蘑菇和名额都用完啦！</div>
+          <div id="softlock-desc" class="softlock-desc">本局还差 1 名同伴，试试多选能组字、组词或同声韵的字圆圆吧～</div>
+        </div>
+        <div class="softlock-actions">
+          <button id="btn-softlock-retry" class="btn-softlock-retry">↻ 重开本关</button>
+          <button id="btn-softlock-close" class="icon-btn" aria-label="收起提示">✕</button>
+        </div>
+      </div>
     </div>
 
     <!-- Bottom Team Member Board -->

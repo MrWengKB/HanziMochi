@@ -336,6 +336,53 @@
   }
 
   /**
+   * Simulate total growth earned by eating `count` mushrooms alone (0 synergies).
+   */
+  function simulatePureMushroomGrowth(count) {
+    let g = 0.0;
+    for (let i = 0; i < count; i++) {
+      g = round1(g + getMushroomYield(g));
+    }
+    return g;
+  }
+
+  /**
+   * Compute strategic mushroom count for stageLevel:
+   * Strictly insufficient to brute-force clear (pure mushrooms yield 1 slot short,
+   * leaving ~1.5–2.5 growth gap), so players must use composition, words, or pinyin matching.
+   */
+  function getStrategicMushroomCount(stageLevel) {
+    const bruteRecruitsNeeded = stageLevel + 2; // goal (L+3) minus 1 starter
+    const bruteGrowthNeeded = bruteRecruitsNeeded * HM.Data.CONFIG.GROWTH_PER_SLOT;
+    let maxBruteFail = 0;
+    while (simulatePureMushroomGrowth(maxBruteFail + 1) < bruteGrowthNeeded) {
+      maxBruteFail++;
+    }
+    return Math.max(4, maxBruteFail - 1);
+  }
+
+  /**
+   * Detect whether the player is genuinely soft-locked (cannot reach exit anymore).
+   */
+  function isStageSoftLocked(state) {
+    if (!state || !state.map || state.stageCleared) return false;
+    if (canExitStage(state)) return false;
+
+    let remainingMushrooms = 0;
+    for (let i = 0; i < state.map.mushrooms.length; i++) {
+      if (!state.map.mushrooms[i].eaten) remainingMushrooms++;
+    }
+    if (remainingMushrooms > 0) return false;
+
+    let remainingWilds = 0;
+    for (let i = 0; i < state.map.wildMochis.length; i++) {
+      if (!state.map.wildMochis[i].recruited) remainingWilds++;
+    }
+
+    return !canRecruit(state) || remainingWilds === 0;
+  }
+
+  /**
    * Check whether current team satisfies exit condition:
    * team.length - 3 >= stageLevel
    */
@@ -351,6 +398,9 @@
     getRequiredTeamSize: getRequiredTeamSize,
     getGrowthToNextSlot: getGrowthToNextSlot,
     getLevelProgress: getLevelProgress,
+    simulatePureMushroomGrowth: simulatePureMushroomGrowth,
+    getStrategicMushroomCount: getStrategicMushroomCount,
+    isStageSoftLocked: isStageSoftLocked,
     createStageState: createStageState,
     eatMushroom: eatMushroom,
     canRecruit: canRecruit,

@@ -48,6 +48,11 @@
     recruitStatus: document.getElementById('recruit-status'),
     confirmRecruitBtn: document.getElementById('confirm-recruit-btn'),
 
+    softlockCard: document.getElementById('softlock-card'),
+    softlockDesc: document.getElementById('softlock-desc'),
+    btnSoftlockRetry: document.getElementById('btn-softlock-retry'),
+    btnSoftlockClose: document.getElementById('btn-softlock-close'),
+
     memberCountBadge: document.getElementById('member-count-badge'),
     mushroomYieldBadge: document.getElementById('mushroom-yield-badge'),
     memberList: document.getElementById('member-list'),
@@ -87,6 +92,7 @@
   let deferredInstallPrompt = null;
   let moveSaveAccumulator = 0;
   let dirtyPosition = false;
+  let softlockDismissed = false;
 
   /* ==================== Curriculum Selection UI ==================== */
   function populateGradeSelect() {
@@ -265,7 +271,27 @@
     el.hudGoalPill.classList.toggle('goal-met', teamSize >= reqSize);
 
     el.memberCountBadge.textContent = teamSize + ' 人';
-    el.mushroomYieldBadge.textContent = '🍄 +' + yieldVal.toFixed(1) + '/个';
+    let remainingMush = 0;
+    if (gameState.map && gameState.map.mushrooms) {
+      for (let i = 0; i < gameState.map.mushrooms.length; i++) {
+        if (!gameState.map.mushrooms[i].eaten) remainingMush++;
+      }
+    }
+    el.mushroomYieldBadge.textContent = '🍄 剩 ' + remainingMush + ' 个 · +' + yieldVal.toFixed(1) + '/个';
+  }
+
+  function updateSoftlockUI() {
+    if (!gameState || softlockDismissed || !HM.GameState.isStageSoftLocked(gameState)) {
+      el.softlockCard.classList.add('hidden');
+      return;
+    }
+    const missing = Math.max(1, gameState.requiredTeamSize - gameState.team.length);
+    el.softlockDesc.textContent =
+      '本局还差 ' + missing + ' 名同伴，试试优先挑选能合体组字、组词或同声韵的字圆圆吧～';
+    if (el.softlockCard.classList.contains('hidden')) {
+      HM.Audio.playBlocked();
+      el.softlockCard.classList.remove('hidden');
+    }
   }
 
   function renderMemberBoard() {
@@ -420,6 +446,7 @@
 
     updateHUD();
     renderMemberBoard();
+    updateSoftlockUI();
     persistCurrentGame();
   }
 
@@ -499,9 +526,12 @@
 
     lastPreviewWildId = null;
     lastPreviewCanRecruit = null;
+    softlockDismissed = false;
+    el.softlockCard.classList.add('hidden');
     updateHUD();
     renderMemberBoard();
     updateRecruitPreviewUI();
+    updateSoftlockUI();
 
     if (!rafId) {
       lastTimestamp = performance.now();
@@ -625,6 +655,7 @@
           }
         });
         updateHUD();
+        updateSoftlockUI();
         persistCurrentGame();
       }
     }
@@ -723,6 +754,15 @@
 
     el.confirmRecruitBtn.addEventListener('click', function () {
       handleConfirmRecruit();
+    });
+
+    el.btnSoftlockRetry.addEventListener('click', function () {
+      if (gameState) startStage(gameState.stageLevel);
+    });
+
+    el.btnSoftlockClose.addEventListener('click', function () {
+      softlockDismissed = true;
+      el.softlockCard.classList.add('hidden');
     });
 
     el.btnMute.addEventListener('click', function () {

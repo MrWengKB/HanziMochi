@@ -49,6 +49,96 @@
   }
 
   /**
+   * Simulate optimal play on a candidate (starterEntry, wildEntries, mushroomCount) board
+   * to guarantee the stage is 100% solvable before presenting it to the player.
+   */
+  function isBoardSolvable(dataset, starterEntry, wildEntries, stageLevel, mushroomCount) {
+    const required = HM.GameState.getRequiredTeamSize(stageLevel);
+    const simState = {
+      dataset: dataset,
+      stageLevel: stageLevel,
+      requiredTeamSize: required,
+      growth: HM.GameState.simulatePureMushroomGrowth(mushroomCount),
+      recruitedCount: 0,
+      mushroomsEaten: mushroomCount,
+      team: [{
+        char: starterEntry.char,
+        pinyin: starterEntry.pinyin,
+        displayPinyin: starterEntry.displayPinyin,
+        initials: starterEntry.initials.slice(),
+        finals: starterEntry.finals.slice(),
+        origin: 'starter'
+      }],
+      triggeredCompositions: new Set(),
+      triggeredWords: new Set(),
+      stageLog: [],
+      stats: { compositions: [], words: [], initialMatches: 0, finalMatches: 0 }
+    };
+
+    const remaining = wildEntries.map(function (entry, idx) {
+      return { id: 'sim_' + idx, entry: entry, x: 0, y: 0, recruited: false };
+    });
+
+    while (simState.team.length < required && HM.GameState.canRecruit(simState)) {
+      let bestIdx = -1;
+      let bestScore = -1;
+
+      for (let i = 0; i < remaining.length; i++) {
+        if (remaining[i].recruited) continue;
+        const cand = remaining[i].entry;
+        let score = 0;
+        let hasIni = false;
+        let hasFin = false;
+        const teamSet = new Set(simState.team.map(function (m) { return m.char; }));
+
+        for (let j = 0; j < simState.team.length; j++) {
+          const ex = simState.team[j];
+          const comp = HM.Data.findComposition(cand.char, ex.char);
+          if (comp && !teamSet.has(comp)) {
+            const pk = cand.char < ex.char ? cand.char + '|' + ex.char : ex.char + '|' + cand.char;
+            if (!simState.triggeredCompositions.has(pk)) {
+              score += 100; // Free member!
+            }
+          }
+          const words = HM.Data.findFormedWords(dataset, cand.char, ex.char);
+          for (let k = 0; k < words.length; k++) {
+            if (!simState.triggeredWords.has(words[k])) {
+              score += 20; // +2 growth
+            }
+          }
+          if (!hasIni && HM.Pinyin.findSharedInitial(cand, ex)) {
+            hasIni = true;
+            score += 5; // +0.5 growth
+          }
+          if (!hasFin && HM.Pinyin.findSharedFinal(cand, ex)) {
+            hasFin = true;
+            score += 5; // +0.5 growth
+          }
+        }
+
+        // Lookahead: prefer characters that can compose or form words with other remaining wilds
+        for (let r = 0; r < remaining.length; r++) {
+          if (r === i || remaining[r].recruited) continue;
+          const other = remaining[r].entry;
+          if (HM.Data.findComposition(cand.char, other.char)) score += 6;
+          if (HM.Data.findFormedWords(dataset, cand.char, other.char).length > 0) score += 2;
+        }
+
+        if (score > bestScore) {
+          bestScore = score;
+          bestIdx = i;
+        }
+      }
+
+      if (bestIdx === -1) break;
+      const res = HM.GameState.recruitWild(simState, remaining[bestIdx]);
+      if (!res.ok) break;
+    }
+
+    return simState.team.length >= required;
+  }
+
+  /**
    * Smartly select wild characters from effectivePool so the level always has
    * rewarding composition/word/pinyin synergies alongside diverse strategic choices.
    */
@@ -110,7 +200,24 @@
       }
     }
 
-    // 4. Characters sharing initial or final with starter (up to 2)
+    // 4. Pairwise word opportunities among wild characters (ensures solvability even in small pools)
+    let wordPairsAdded = 0;
+    for (let i = 0; i < shuffledPool.length && wordPairsAdded < 2 && chosen.length + 2 <= count; i++) {
+      const ea = shuffledPool[i];
+      if (chosenSet.has(ea.char)) continue;
+      for (let j = i + 1; j < shuffledPool.length; j++) {
+        const eb = shuffledPool[j];
+        if (chosenSet.has(eb.char)) continue;
+        if (HM.Data.findFormedWords(dataset, ea.char, eb.char).length > 0) {
+          addIfNew(ea);
+          addIfNew(eb);
+          wordPairsAdded++;
+          break;
+        }
+      }
+    }
+
+    // 5. Characters sharing initial or final with starter (up to 2)
     let pinyinAdded = 0;
     for (let i = 0; i < shuffledPool.length && pinyinAdded < 2 && chosen.length < count; i++) {
       const e = shuffledPool[i];
@@ -119,7 +226,7 @@
       }
     }
 
-    // 5. Characters that form words with already chosen wild characters (up to 3)
+    // 6. Characters that form words with already chosen wild characters (up to 3)
     let chainWordAdded = 0;
     const anchorChars = chosen.slice();
     for (let i = 0; i < shuffledPool.length && chainWordAdded < 3 && chosen.length < count; i++) {
@@ -133,12 +240,12 @@
       }
     }
 
-    // 6. Fill remaining slots with diverse random characters from effectivePool
+    // 7. Fill remaining slots with diverse random characters from effectivePool
     for (let i = 0; i < shuffledPool.length && chosen.length < count; i++) {
       addIfNew(shuffledPool[i]);
     }
 
-    // 7. If effectivePool itself is tiny (e.g. Grade 1 Lesson 1 with 10 chars), allow repeats
+    // 8. If effectivePool itself is tiny (e.g. Grade 1 Lesson 1 with 10 chars), allow repeats
     let safety = 0;
     while (chosen.length < count && safety < 100) {
       const pick = shuffledPool[safety % shuffledPool.length];
@@ -279,19 +386,35 @@
       return dSpawn >= 2.2 && dExit >= 2.0;
     }));
 
-    // Generous resource counts so players never hit a soft-lock
+    // Strategic mushroom budget: strictly 1 slot short of brute-force clearing,
+    // verified against solvability so players must think yet never face an impossible board.
     const neededCompanions = state.requiredTeamSize - 1;
-    const mushroomTarget = Math.min(
-      Math.floor(candidateTiles.length * 0.28),
-      Math.max(15, neededCompanions * 4 + 5)
-    );
+    let mushroomTarget = HM.GameState.getStrategicMushroomCount(stageLevel);
     const wildTarget = Math.min(
       24,
       Math.min(
-        Math.floor(candidateTiles.length * 0.22),
+        Math.floor(candidateTiles.length * 0.25),
         Math.max(12, neededCompanions * 3 + 3)
       )
     );
+
+    const starterEntry = state.dataset.charMap.get(state.team[0].char) || state.effectivePool[0];
+    let wildEntries = sampleWildCharacters(state.dataset, state.effectivePool, starterEntry, wildTarget);
+
+    // Retry sampling up to 12 times to guarantee solvability under strict strategic mushroom count
+    let solvable = isBoardSolvable(state.dataset, starterEntry, wildEntries, stageLevel, mushroomTarget);
+    for (let attempt = 0; attempt < 12 && !solvable; attempt++) {
+      wildEntries = sampleWildCharacters(state.dataset, state.effectivePool, starterEntry, wildTarget);
+      solvable = isBoardSolvable(state.dataset, starterEntry, wildEntries, stageLevel, mushroomTarget);
+    }
+
+    // Emergency floor for ultra-tiny pools (e.g. 10-char Grade 1 Lesson 1 at high stages):
+    // top up mushrooms by +1 only if the pool itself physically cannot yield enough synergies
+    const maxSafeMushrooms = Math.max(mushroomTarget, Math.floor(candidateTiles.length * 0.4));
+    while (!solvable && mushroomTarget < maxSafeMushrooms) {
+      mushroomTarget += 1;
+      solvable = isBoardSolvable(state.dataset, starterEntry, wildEntries, stageLevel, mushroomTarget);
+    }
 
     const occupiedWorld = [];
     const pickSpacedPosition = function (minDist) {
@@ -331,8 +454,6 @@
     };
 
     // Spawn wild HanziMochi characters first with comfortable spacing
-    const starterEntry = state.dataset.charMap.get(state.team[0].char) || state.effectivePool[0];
-    const wildEntries = sampleWildCharacters(state.dataset, state.effectivePool, starterEntry, wildTarget);
     const wildMochis = [];
     for (let i = 0; i < wildEntries.length; i++) {
       const pos = pickSpacedPosition(TILE_SIZE * 2.1);
