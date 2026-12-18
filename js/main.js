@@ -10,7 +10,16 @@
     gradeSelect: document.getElementById('grade-select'),
     lessonSelect: document.getElementById('lesson-select'),
     scopeSummary: document.getElementById('scope-summary'),
+    saveResumePanel: document.getElementById('save-resume-panel'),
+    saveTimeBadge: document.getElementById('save-time-badge'),
+    saveMeta: document.getElementById('save-meta'),
+    saveTeamPreview: document.getElementById('save-team-preview'),
+    startActionsFresh: document.getElementById('start-actions-fresh'),
+    startActionsResume: document.getElementById('start-actions-resume'),
     startBtn: document.getElementById('start-btn'),
+    resumeBtn: document.getElementById('resume-btn'),
+    resumeBtnText: document.getElementById('resume-btn-text'),
+    restartNewBtn: document.getElementById('restart-new-btn'),
     dataSourceBadge: document.getElementById('data-source-badge'),
     pwaInstallBtn: document.getElementById('pwa-install-btn'),
     csvFileInput: document.getElementById('csv-file-input'),
@@ -76,6 +85,8 @@
   let lastPreviewWildId = null;
   let lastPreviewCanRecruit = null;
   let deferredInstallPrompt = null;
+  let moveSaveAccumulator = 0;
+  let dirtyPosition = false;
 
   /* ==================== Curriculum Selection UI ==================== */
   function populateGradeSelect() {
@@ -87,8 +98,16 @@
       el.gradeSelect.appendChild(opt);
     });
 
-    // Pick a rich default: Grade 1 Lesson 10 if available, otherwise last lesson of first grade
-    if (dataset.grades.indexOf('一年级') !== -1) {
+    // Restore user's previously chosen grade if available, else default to 一年级
+    const savedSnap = HM.Storage.loadSavedSnapshot();
+    const prefs = HM.Storage.loadPrefs();
+    const prefGrade = (savedSnap && savedSnap.curriculum && savedSnap.curriculum.grade)
+      || (prefs && prefs.grade)
+      || '';
+
+    if (prefGrade && dataset.grades.indexOf(prefGrade) !== -1) {
+      selectedGrade = prefGrade;
+    } else if (dataset.grades.indexOf('一年级') !== -1) {
       selectedGrade = '一年级';
     } else {
       selectedGrade = dataset.grades[0] || '';
@@ -107,7 +126,15 @@
       el.lessonSelect.appendChild(opt);
     });
 
-    if (useFriendlyDefault && selectedGrade === '一年级' && lessons.indexOf('第十课') !== -1) {
+    const savedSnap = useFriendlyDefault ? HM.Storage.loadSavedSnapshot() : null;
+    const prefs = useFriendlyDefault ? HM.Storage.loadPrefs() : null;
+    const prefLesson = (savedSnap && savedSnap.curriculum && savedSnap.curriculum.grade === selectedGrade && savedSnap.curriculum.lesson)
+      || (prefs && prefs.grade === selectedGrade && prefs.lesson)
+      || '';
+
+    if (prefLesson && lessons.indexOf(prefLesson) !== -1) {
+      selectedLesson = prefLesson;
+    } else if (useFriendlyDefault && selectedGrade === '一年级' && lessons.indexOf('第十课') !== -1) {
       selectedLesson = '第十课';
     } else if (lessons.length > 0) {
       selectedLesson = lessons[lessons.length - 1];
@@ -116,6 +143,63 @@
     }
     el.lessonSelect.value = selectedLesson;
     updateScopePreview();
+  }
+
+  function refreshSavePanel() {
+    const snap = HM.Storage.loadSavedSnapshot();
+    if (!snap) {
+      el.saveResumePanel.classList.add('hidden');
+      el.startActionsResume.classList.add('hidden');
+      el.startActionsFresh.classList.remove('hidden');
+      return;
+    }
+
+    const growth = HM.GameState.round1(snap.growth || 0);
+    const level = HM.GameState.getLevel(growth);
+    const teamLen = (snap.team && snap.team.length) || 1;
+    const reqSize = snap.requiredTeamSize || HM.GameState.getRequiredTeamSize(snap.stageLevel || 1);
+
+    el.saveTimeBadge.textContent = HM.Storage.formatSavedTime(snap.savedAt);
+    if (snap.stageCleared) {
+      el.saveMeta.textContent =
+        '第 ' + snap.stageLevel + ' 关已通关 · Lv.' + level + ' · 成长值 ' + growth.toFixed(1) + ' · 队伍 ' + teamLen + ' 人';
+      el.resumeBtnText.textContent = '继续第 ' + (snap.stageLevel + 1) + ' 关';
+    } else {
+      el.saveMeta.textContent =
+        '第 ' + snap.stageLevel + ' 关 · Lv.' + level + ' · 成长值 ' + growth.toFixed(1) + ' · 队伍 ' + teamLen + '/' + reqSize + ' 人';
+      el.resumeBtnText.textContent = '继续游戏';
+    }
+
+    el.saveTeamPreview.innerHTML = '';
+    (snap.team || []).slice(0, 8).forEach(function (m) {
+      const pill = document.createElement('span');
+      pill.className = 'save-char-pill';
+      pill.textContent = m.char;
+      el.saveTeamPreview.appendChild(pill);
+    });
+    if (snap.team && snap.team.length > 8) {
+      const more = document.createElement('span');
+      more.className = 'save-char-pill';
+      more.textContent = '+' + (snap.team.length - 8);
+      el.saveTeamPreview.appendChild(more);
+    }
+    if (snap.curriculum && snap.curriculum.grade) {
+      const scopeTag = document.createElement('span');
+      scopeTag.className = 'save-scope-tag';
+      scopeTag.textContent = snap.curriculum.grade + ' · ' + (snap.curriculum.lesson || '');
+      el.saveTeamPreview.appendChild(scopeTag);
+    }
+
+    el.saveResumePanel.classList.remove('hidden');
+    el.startActionsFresh.classList.add('hidden');
+    el.startActionsResume.classList.remove('hidden');
+  }
+
+  function persistCurrentGame() {
+    if (!gameState || !gameState.map) return;
+    HM.Storage.saveProgress(gameState, selectedGrade, selectedLesson);
+    dirtyPosition = false;
+    moveSaveAccumulator = 0;
   }
 
   function updateScopePreview() {
@@ -336,10 +420,12 @@
 
     updateHUD();
     renderMemberBoard();
+    persistCurrentGame();
   }
 
   function openStageClearModal() {
     gameState.stageCleared = true;
+    persistCurrentGame();
     inputCtrl.clearTarget();
     updateRecruitPreviewUI();
     HM.Audio.playStageClear();
@@ -391,14 +477,7 @@
   }
 
   /* ==================== Stage Lifecycle & Main Loop ==================== */
-  function startStage(stageLevel) {
-    el.clearModal.classList.add('hidden');
-    el.helpModal.classList.add('hidden');
-    el.toastContainer.innerHTML = '';
-
-    gameState = HM.GameState.createStageState(dataset, effectivePool, stageLevel);
-    gameState.map = HM.MapGen.generateMap(gameState);
-
+  function enterGameView() {
     el.startScreen.classList.add('hidden');
     el.gameScreen.classList.remove('hidden');
 
@@ -424,16 +503,72 @@
     renderMemberBoard();
     updateRecruitPreviewUI();
 
+    if (!rafId) {
+      lastTimestamp = performance.now();
+      rafId = requestAnimationFrame(gameLoop);
+    }
+  }
+
+  function startStage(stageLevel) {
+    el.clearModal.classList.add('hidden');
+    el.helpModal.classList.add('hidden');
+    el.toastContainer.innerHTML = '';
+
+    HM.Storage.savePrefs(selectedGrade, selectedLesson);
+    gameState = HM.GameState.createStageState(dataset, effectivePool, stageLevel);
+    gameState.map = HM.MapGen.generateMap(gameState);
+
+    enterGameView();
+    persistCurrentGame();
+
     showToast(
       '第 ' + stageLevel + ' 关开始！你的初始字圆圆是「' + gameState.team[0].char + '」，需聚集 ' + gameState.requiredTeamSize + ' 人通关！',
       'recruit',
       3200
     );
+  }
 
-    if (!rafId) {
-      lastTimestamp = performance.now();
-      rafId = requestAnimationFrame(gameLoop);
+  function resumeSavedGame() {
+    const snap = HM.Storage.loadSavedSnapshot();
+    if (!snap) {
+      startStage(1);
+      return;
     }
+
+    const restored = HM.Storage.restoreGameState(snap, dataset);
+    if (!restored) {
+      HM.Storage.clearSavedProgress();
+      refreshSavePanel();
+      startStage(1);
+      return;
+    }
+
+    selectedGrade = restored.grade;
+    el.gradeSelect.value = selectedGrade;
+    populateLessonSelect(false);
+    selectedLesson = restored.lesson;
+    el.lessonSelect.value = selectedLesson;
+    effectivePool = restored.effectivePool;
+    updateScopePreview();
+
+    if (restored.state.stageCleared) {
+      startStage(restored.state.stageLevel + 1);
+      return;
+    }
+
+    el.clearModal.classList.add('hidden');
+    el.helpModal.classList.add('hidden');
+    el.toastContainer.innerHTML = '';
+
+    gameState = restored.state;
+    enterGameView();
+    persistCurrentGame();
+
+    showToast(
+      '欢迎回来！已恢复第 ' + gameState.stageLevel + ' 关进度（队伍 ' + gameState.team.length + '/' + gameState.requiredTeamSize + ' 人）',
+      'recruit',
+      2800
+    );
   }
 
   function updateGameplay(dt) {
@@ -460,6 +595,14 @@
       );
       gameState.player.facingX = move.vx;
       gameState.player.facingY = move.vy;
+      dirtyPosition = true;
+    }
+
+    if (dirtyPosition) {
+      moveSaveAccumulator += dt;
+      if (moveSaveAccumulator >= 1.2) {
+        persistCurrentGame();
+      }
     }
 
     // 2. Eat nearby mushrooms
@@ -482,6 +625,7 @@
           }
         });
         updateHUD();
+        persistCurrentGame();
       }
     }
 
@@ -538,14 +682,26 @@
     el.gradeSelect.addEventListener('change', function () {
       selectedGrade = el.gradeSelect.value;
       populateLessonSelect(false);
+      HM.Storage.savePrefs(selectedGrade, selectedLesson);
     });
 
     el.lessonSelect.addEventListener('change', function () {
       selectedLesson = el.lessonSelect.value;
       updateScopePreview();
+      HM.Storage.savePrefs(selectedGrade, selectedLesson);
     });
 
     el.startBtn.addEventListener('click', function () {
+      HM.Storage.clearSavedProgress();
+      startStage(1);
+    });
+
+    el.resumeBtn.addEventListener('click', function () {
+      resumeSavedGame();
+    });
+
+    el.restartNewBtn.addEventListener('click', function () {
+      HM.Storage.clearSavedProgress();
       startStage(1);
     });
 
@@ -591,15 +747,31 @@
     });
 
     const returnToMenu = function () {
+      if (gameState) {
+        persistCurrentGame();
+        gameState.paused = true;
+      }
       el.clearModal.classList.add('hidden');
       el.helpModal.classList.add('hidden');
       el.gameScreen.classList.add('hidden');
       el.startScreen.classList.remove('hidden');
-      if (gameState) {
-        gameState.paused = true;
-      }
       if (inputCtrl) inputCtrl.clearTarget();
+      refreshSavePanel();
     };
+
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden && gameState) {
+        persistCurrentGame();
+      }
+    });
+
+    global.addEventListener('pagehide', function () {
+      if (gameState) persistCurrentGame();
+    });
+
+    global.addEventListener('beforeunload', function () {
+      if (gameState) persistCurrentGame();
+    });
 
     el.btnMenu.addEventListener('click', returnToMenu);
     el.btnClearMenu.addEventListener('click', returnToMenu);
@@ -663,6 +835,7 @@
     dataset = await HM.Data.loadDataset();
     updateDataBadge();
     populateGradeSelect();
+    refreshSavePanel();
   }
 
   init();

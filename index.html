@@ -82,10 +82,32 @@
         </div>
       </div>
 
-      <button id="start-btn" class="btn-primary start-btn" disabled>
-        <span>开始冒险</span>
-        <span class="btn-arrow">→</span>
-      </button>
+      <!-- Saved Progress Resume Panel (visible when local save exists) -->
+      <section id="save-resume-panel" class="save-panel hidden" aria-label="上次进度">
+        <div class="save-panel-top">
+          <span class="save-panel-title">💾 上次冒险进度</span>
+          <span id="save-time-badge" class="save-time-badge">刚刚</span>
+        </div>
+        <div id="save-meta" class="save-meta"></div>
+        <div id="save-team-preview" class="save-team-preview"></div>
+      </section>
+
+      <div id="start-actions-fresh" class="start-actions">
+        <button id="start-btn" class="btn-primary start-btn" disabled>
+          <span>开始冒险</span>
+          <span class="btn-arrow">→</span>
+        </button>
+      </div>
+
+      <div id="start-actions-resume" class="start-actions-dual hidden">
+        <button id="resume-btn" class="btn-primary resume-btn">
+          <span id="resume-btn-text">继续游戏</span>
+          <span class="btn-arrow">→</span>
+        </button>
+        <button id="restart-new-btn" class="btn-secondary restart-new-btn">
+          重开一局
+        </button>
+      </div>
 
       <div class="data-footer">
         <span id="data-source-badge" class="data-badge">加载字库中...</span>
@@ -271,6 +293,7 @@
   <script src="js/pinyin.js"></script>
   <script src="js/data.js"></script>
   <script src="js/gameState.js"></script>
+  <script src="js/storage.js"></script>
   <script src="js/mapGen.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/input.js"></script>
