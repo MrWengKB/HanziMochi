@@ -223,52 +223,56 @@
       const existingMembers = state.team.slice();
       state.team.push(incoming);
 
-      // 1. Composition (组字 / 合体): check against EVERY existing member
+      // 1. Composition (组字 / 合体): check against EVERY existing member (supports multi-output pairs like 十+口->古/叶)
       for (let i = 0; i < existingMembers.length; i++) {
         const existing = existingMembers[i];
-        const composedChar = HM.Data.findComposition(incoming.char, existing.char);
-        if (!composedChar) continue;
+        const composedList = HM.Data.findCompositions(incoming.char, existing.char);
+        if (!composedList || composedList.length === 0) continue;
 
         const pairKey = incoming.char < existing.char
           ? incoming.char + '|' + existing.char
           : existing.char + '|' + incoming.char;
 
-        if (state.triggeredCompositions.has(pairKey)) continue;
-        if (teamCharSet.has(composedChar)) continue;
+        for (let cIdx = 0; cIdx < composedList.length; cIdx++) {
+          const composedChar = composedList[cIdx];
+          const ruleKey = pairKey + '>' + composedChar;
+          if (state.triggeredCompositions.has(ruleKey)) continue;
+          if (teamCharSet.has(composedChar)) continue;
 
-        state.triggeredCompositions.add(pairKey);
-        teamCharSet.add(composedChar);
+          state.triggeredCompositions.add(ruleKey);
+          teamCharSet.add(composedChar);
 
-        const composedEntry = state.dataset.charMap.get(composedChar) || {
-          char: composedChar,
-          pinyin: '',
-          displayPinyin: '',
-          initials: [],
-          finals: []
-        };
+          const composedEntry = state.dataset.charMap.get(composedChar) || {
+            char: composedChar,
+            pinyin: '',
+            displayPinyin: '',
+            initials: [],
+            finals: []
+          };
 
-        const formulaText = existing.char + ' + ' + incoming.char + ' = ' + composedChar;
-        const bornMember = {
-          char: composedEntry.char,
-          pinyin: composedEntry.pinyin,
-          displayPinyin: composedEntry.displayPinyin,
-          initials: composedEntry.initials.slice(),
-          finals: composedEntry.finals.slice(),
-          origin: 'compose',
-          formula: formulaText,
-          joinedAt: Date.now()
-        };
-        joinQueue.push(bornMember);
+          const formulaText = existing.char + ' + ' + incoming.char + ' = ' + composedChar;
+          const bornMember = {
+            char: composedEntry.char,
+            pinyin: composedEntry.pinyin,
+            displayPinyin: composedEntry.displayPinyin,
+            initials: composedEntry.initials.slice(),
+            finals: composedEntry.finals.slice(),
+            origin: 'compose',
+            formula: formulaText,
+            joinedAt: Date.now()
+          };
+          joinQueue.push(bornMember);
 
-        state.stats.compositions.push(formulaText);
-        const ev = {
-          type: 'compose',
-          formula: formulaText,
-          bornChar: composedChar,
-          text: '✨ 合体组字：' + formulaText + '！新同伴加入！'
-        };
-        events.push(ev);
-        state.stageLog.unshift(ev);
+          state.stats.compositions.push(formulaText);
+          const ev = {
+            type: 'compose',
+            formula: formulaText,
+            bornChar: composedChar,
+            text: '✨ 合体组字：' + formulaText + '！新同伴加入！'
+          };
+          events.push(ev);
+          state.stageLog.unshift(ev);
+        }
       }
 
       // 2. Word formation (组词): EVERY unique word formed with any existing member (+2 each)

@@ -203,10 +203,11 @@
 
         for (let j = 0; j < simState.team.length; j++) {
           const ex = simState.team[j];
-          const comp = HM.Data.findComposition(cand.char, ex.char);
-          if (comp && !teamSet.has(comp)) {
-            const pk = cand.char < ex.char ? cand.char + '|' + ex.char : ex.char + '|' + cand.char;
-            if (!simState.triggeredCompositions.has(pk)) {
+          const comps = HM.Data.findCompositions(cand.char, ex.char);
+          const pk = cand.char < ex.char ? cand.char + '|' + ex.char : ex.char + '|' + cand.char;
+          for (let ci = 0; ci < comps.length; ci++) {
+            const comp = comps[ci];
+            if (!teamSet.has(comp) && !simState.triggeredCompositions.has(pk + '>' + comp)) {
               score += 100; // Free member!
             }
           }
