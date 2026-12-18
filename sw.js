@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hanzimochi-v8';
+const CACHE_NAME = 'hanzimochi-v9';
 
 const PRECACHE_ASSETS = [
   './',

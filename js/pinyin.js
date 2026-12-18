@@ -107,18 +107,38 @@
     return null;
   }
 
+  // Equivalent rhyme groups:
+  // iu (= iou) ~ ou, ui (= uei) ~ ei, un (= uen) ~ en
+  const FINAL_RHYME_GROUP = {
+    'iu': 'ou', 'ou': 'ou',
+    'ui': 'ei', 'ei': 'ei',
+    'un': 'en', 'en': 'en'
+  };
+
+  function getFinalRhymeKey(fin) {
+    if (!fin) return '';
+    return FINAL_RHYME_GROUP[fin] || fin;
+  }
+
   /**
-   * Check whether two character entries share any non-empty final.
-   * Returns the matched final string or null.
+   * Check whether two character entries share any non-empty final
+   * (including equivalent rhymes: iu≈ou, ui≈ei, un≈en).
+   * Returns the matched final label or null.
    */
   function findSharedFinal(charA, charB) {
     if (!charA || !charB) return null;
     const setA = charA.finals || [];
     const setB = charB.finals || [];
     for (let i = 0; i < setA.length; i++) {
-      const fin = setA[i];
-      if (fin && setB.indexOf(fin) !== -1) {
-        return fin;
+      const finA = setA[i];
+      if (!finA) continue;
+      const keyA = getFinalRhymeKey(finA);
+      for (let j = 0; j < setB.length; j++) {
+        const finB = setB[j];
+        if (!finB) continue;
+        if (keyA === getFinalRhymeKey(finB)) {
+          return finA === finB ? finA : (finA + '≈' + finB);
+        }
       }
     }
     return null;
@@ -127,6 +147,7 @@
   HM.Pinyin = {
     stripTones: stripTones,
     parsePinyin: parsePinyin,
+    getFinalRhymeKey: getFinalRhymeKey,
     findSharedInitial: findSharedInitial,
     findSharedFinal: findSharedFinal
   };
