@@ -108,11 +108,17 @@
   }
 
   // Equivalent rhyme groups:
-  // iu (= iou) ~ ou, ui (= uei) ~ ei, un (= uen) ~ en
+  // - Abbreviated finals: iu (= iou) ~ ou, ui (= uei) ~ ei, un (= uen) ~ en
+  // - Medial-shared compound/nasal finals: ai/uai, ao/iao, an/ian/uan/üan, ang/iang/uang, ong/iong
   const FINAL_RHYME_GROUP = {
     'iu': 'ou', 'ou': 'ou',
     'ui': 'ei', 'ei': 'ei',
-    'un': 'en', 'en': 'en'
+    'un': 'en', 'en': 'en',
+    'ai': 'ai', 'uai': 'ai',
+    'ao': 'ao', 'iao': 'ao',
+    'an': 'an', 'ian': 'an', 'uan': 'an', 'üan': 'an',
+    'ang': 'ang', 'iang': 'ang', 'uang': 'ang',
+    'ong': 'ong', 'iong': 'ong'
   };
 
   function getFinalRhymeKey(fin) {
