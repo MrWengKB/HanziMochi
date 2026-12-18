@@ -1,0 +1,455 @@
+(function (global) {
+  'use strict';
+
+  const HM = (global.HM = global.HM || {});
+
+  const TILE_SIZE = 56;
+  const TILE_GROUND = 0;
+  const TILE_TREE = 1;
+  const TILE_BUSH = 2;
+  const TILE_ROCK = 3;
+  const TILE_PATH = 4;
+
+  const MOCHI_PALETTES = [
+    { body: '#FFF5E4', shade: '#F2DEC0', cheek: '#FFA8A8', text: '#4A3728' }, // Cream
+    { body: '#FFE8EF', shade: '#F5CAD7', cheek: '#FF8FA3', text: '#573342' }, // Sakura
+    { body: '#E8F8EC', shade: '#C5E8CE', cheek: '#FFADAD', text: '#2C4A36' }, // Matcha
+    { body: '#E8F3FF', shade: '#C5DDF8', cheek: '#FFA8B8', text: '#2C4259' }, // Sky
+    { body: '#FFF2DC', shade: '#F5DBB0', cheek: '#FF9E8A', text: '#523A24' }, // Apricot
+    { body: '#F1EAFF', shade: '#D9CBF5', cheek: '#FFA8C5', text: '#42325C' }  // Taro
+  ];
+
+  const MUSHROOM_STYLES = [
+    { cap: '#E85D55', spots: '#FFF6E8' }, // Red toadstool
+    { cap: '#F08C4B', spots: '#FFF8EB' }, // Apricot chanterelle
+    { cap: '#D96B98', spots: '#FFF3F8' }, // Berry pink
+    { cap: '#E6A832', spots: '#FFFCE8' }  // Golden cap
+  ];
+
+  function shuffle(arr) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = a[i];
+      a[i] = a[j];
+      a[j] = tmp;
+    }
+    return a;
+  }
+
+  function tileToWorld(col, row) {
+    return {
+      x: (col + 0.5) * TILE_SIZE,
+      y: (row + 0.5) * TILE_SIZE
+    };
+  }
+
+  function isBlocking(tile) {
+    return tile === TILE_TREE || tile === TILE_BUSH || tile === TILE_ROCK;
+  }
+
+  /**
+   * Smartly select wild characters from effectivePool so the level always has
+   * rewarding composition/word/pinyin synergies alongside diverse strategic choices.
+   */
+  function sampleWildCharacters(dataset, effectivePool, starterEntry, count) {
+    const chosen = [];
+    const chosenSet = new Set([starterEntry.char]);
+
+    const poolWithoutStarter = effectivePool.filter(function (e) {
+      return e.char !== starterEntry.char;
+    });
+
+    if (poolWithoutStarter.length === 0) {
+      for (let i = 0; i < count; i++) chosen.push(starterEntry);
+      return chosen;
+    }
+
+    const addIfNew = function (entry) {
+      if (!entry || chosenSet.has(entry.char)) return false;
+      chosenSet.add(entry.char);
+      chosen.push(entry);
+      return true;
+    };
+
+    const shuffledPool = shuffle(poolWithoutStarter);
+
+    // 1. Characters that can compose (组字) with starter (up to 2)
+    let starterCompAdded = 0;
+    for (let i = 0; i < shuffledPool.length && starterCompAdded < 2 && chosen.length < count; i++) {
+      const e = shuffledPool[i];
+      if (HM.Data.findComposition(starterEntry.char, e.char)) {
+        if (addIfNew(e)) starterCompAdded++;
+      }
+    }
+
+    // 2. Characters that can form a 2-char word (组词) with starter (up to 3)
+    let starterWordAdded = 0;
+    for (let i = 0; i < shuffledPool.length && starterWordAdded < 3 && chosen.length < count; i++) {
+      const e = shuffledPool[i];
+      if (HM.Data.findFormedWords(dataset, starterEntry.char, e.char).length > 0) {
+        if (addIfNew(e)) starterWordAdded++;
+      }
+    }
+
+    // 3. Pairwise composition opportunities among wild characters (up to 2 pairs)
+    const poolSet = new Set(poolWithoutStarter.map(function (e) { return e.char; }));
+    const shuffledRules = shuffle(HM.Data.COMPOSITION_RULES);
+    let pairsAdded = 0;
+    for (let i = 0; i < shuffledRules.length && pairsAdded < 2 && chosen.length + 2 <= count; i++) {
+      const a = shuffledRules[i][0];
+      const b = shuffledRules[i][1];
+      if (poolSet.has(a) && poolSet.has(b) && !chosenSet.has(a) && !chosenSet.has(b)) {
+        const ea = dataset.charMap.get(a);
+        const eb = dataset.charMap.get(b);
+        if (ea && eb) {
+          addIfNew(ea);
+          addIfNew(eb);
+          pairsAdded++;
+        }
+      }
+    }
+
+    // 4. Characters sharing initial or final with starter (up to 2)
+    let pinyinAdded = 0;
+    for (let i = 0; i < shuffledPool.length && pinyinAdded < 2 && chosen.length < count; i++) {
+      const e = shuffledPool[i];
+      if (HM.Pinyin.findSharedInitial(starterEntry, e) || HM.Pinyin.findSharedFinal(starterEntry, e)) {
+        if (addIfNew(e)) pinyinAdded++;
+      }
+    }
+
+    // 5. Characters that form words with already chosen wild characters (up to 3)
+    let chainWordAdded = 0;
+    const anchorChars = chosen.slice();
+    for (let i = 0; i < shuffledPool.length && chainWordAdded < 3 && chosen.length < count; i++) {
+      const e = shuffledPool[i];
+      if (chosenSet.has(e.char)) continue;
+      for (let j = 0; j < anchorChars.length; j++) {
+        if (HM.Data.findFormedWords(dataset, anchorChars[j].char, e.char).length > 0) {
+          if (addIfNew(e)) chainWordAdded++;
+          break;
+        }
+      }
+    }
+
+    // 6. Fill remaining slots with diverse random characters from effectivePool
+    for (let i = 0; i < shuffledPool.length && chosen.length < count; i++) {
+      addIfNew(shuffledPool[i]);
+    }
+
+    // 7. If effectivePool itself is tiny (e.g. Grade 1 Lesson 1 with 10 chars), allow repeats
+    let safety = 0;
+    while (chosen.length < count && safety < 100) {
+      const pick = shuffledPool[safety % shuffledPool.length];
+      chosen.push(pick);
+      safety++;
+    }
+
+    return shuffle(chosen);
+  }
+
+  /**
+   * Generate a guaranteed-connected 2D woodland map for the given stageState.
+   */
+  function generateMap(state) {
+    const stageLevel = state.stageLevel;
+    const cols = Math.min(28, 22 + (stageLevel - 1) * 2);
+    const rows = Math.min(22, 16 + Math.min(6, stageLevel - 1));
+    const width = cols * TILE_SIZE;
+    const height = rows * TILE_SIZE;
+
+    // Initialize grid with perimeter trees
+    const grid = [];
+    for (let r = 0; r < rows; r++) {
+      const rowArr = [];
+      for (let c = 0; c < cols; c++) {
+        if (r === 0 || r === rows - 1 || c === 0 || c === cols - 1) {
+          rowArr.push(TILE_TREE);
+        } else {
+          rowArr.push(TILE_GROUND);
+        }
+      }
+      grid.push(rowArr);
+    }
+
+    const spawnTile = { col: 2, row: rows - 3 };
+    const exitTile = { col: cols - 3, row: 2 };
+
+    // Scatter organic obstacle clusters across interior
+    const clusterCount = Math.floor((cols * rows) * 0.06);
+    const obstacleTypes = [TILE_TREE, TILE_TREE, TILE_BUSH, TILE_BUSH, TILE_ROCK];
+    for (let i = 0; i < clusterCount; i++) {
+      const cx = 2 + Math.floor(Math.random() * (cols - 4));
+      const cy = 2 + Math.floor(Math.random() * (rows - 4));
+      const obsType = obstacleTypes[Math.floor(Math.random() * obstacleTypes.length)];
+      grid[cy][cx] = obsType;
+      // Small 1-2 tile extension for natural look
+      if (Math.random() < 0.55) {
+        const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+        const d = dirs[Math.floor(Math.random() * dirs.length)];
+        const nx = cx + d[0];
+        const ny = cy + d[1];
+        if (nx > 1 && nx < cols - 2 && ny > 1 && ny < rows - 2) {
+          grid[ny][nx] = obsType;
+        }
+      }
+    }
+
+    // Carve safe clearings around spawn and exit
+    const clearArea = function (centerCol, centerRow, radius) {
+      for (let r = centerRow - radius; r <= centerRow + radius; r++) {
+        for (let c = centerCol - radius; c <= centerCol + radius; c++) {
+          if (r > 0 && r < rows - 1 && c > 0 && c < cols - 1) {
+            grid[r][c] = TILE_GROUND;
+          }
+        }
+      }
+    };
+    clearArea(spawnTile.col, spawnTile.row, 2);
+    clearArea(exitTile.col, exitTile.row, 2);
+
+    // Carve two scenic winding paths between spawn and exit so exploration has loops
+    const carvePath = function (start, end, midCol, midRow) {
+      let c = start.col;
+      let r = start.row;
+      const walkTo = function (tc, tr) {
+        let guard = 0;
+        while ((c !== tc || r !== tr) && guard < 200) {
+          grid[r][c] = TILE_PATH;
+          if (r + 1 < rows - 1 && isBlocking(grid[r + 1][c])) grid[r + 1][c] = TILE_GROUND;
+          if (c !== tc && (r === tr || Math.random() < 0.55)) {
+            c += c < tc ? 1 : -1;
+          } else if (r !== tr) {
+            r += r < tr ? 1 : -1;
+          }
+          guard++;
+        }
+        grid[tr][tc] = TILE_PATH;
+      };
+      walkTo(midCol, midRow);
+      walkTo(end.col, end.row);
+    };
+
+    carvePath(spawnTile, exitTile, Math.floor(cols * 0.35), Math.floor(rows * 0.35));
+    carvePath(spawnTile, exitTile, Math.floor(cols * 0.68), Math.floor(rows * 0.68));
+
+    // BFS flood-fill from spawnTile to guarantee 100% reachability
+    const visited = [];
+    for (let r = 0; r < rows; r++) {
+      visited.push(new Array(cols).fill(false));
+    }
+    const queue = [[spawnTile.col, spawnTile.row]];
+    visited[spawnTile.row][spawnTile.col] = true;
+    const reachableTiles = [];
+
+    while (queue.length > 0) {
+      const cur = queue.shift();
+      const cc = cur[0];
+      const cr = cur[1];
+      reachableTiles.push({ col: cc, row: cr });
+
+      const neighbors = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+      for (let i = 0; i < neighbors.length; i++) {
+        const nc = cc + neighbors[i][0];
+        const nr = cr + neighbors[i][1];
+        if (nr > 0 && nr < rows - 1 && nc > 0 && nc < cols - 1 && !visited[nr][nc] && !isBlocking(grid[nr][nc])) {
+          visited[nr][nc] = true;
+          queue.push([nc, nr]);
+        }
+      }
+    }
+
+    // Fill any isolated unreachable pocket tiles with bushes so they never look odd
+    for (let r = 1; r < rows - 1; r++) {
+      for (let c = 1; c < cols - 1; c++) {
+        if (!visited[r][c] && !isBlocking(grid[r][c])) {
+          grid[r][c] = TILE_BUSH;
+        }
+      }
+    }
+
+    const spawnPos = tileToWorld(spawnTile.col, spawnTile.row);
+    const exitPos = tileToWorld(exitTile.col, exitTile.row);
+
+    // Build candidate spawn tiles excluding immediate spawn and exit zones
+    const candidateTiles = shuffle(reachableTiles.filter(function (t) {
+      const dSpawn = Math.hypot(t.col - spawnTile.col, t.row - spawnTile.row);
+      const dExit = Math.hypot(t.col - exitTile.col, t.row - exitTile.row);
+      return dSpawn >= 2.2 && dExit >= 2.0;
+    }));
+
+    // Generous resource counts so players never hit a soft-lock
+    const neededCompanions = state.requiredTeamSize - 1;
+    const mushroomTarget = Math.min(
+      Math.floor(candidateTiles.length * 0.28),
+      Math.max(15, neededCompanions * 4 + 5)
+    );
+    const wildTarget = Math.min(
+      24,
+      Math.min(
+        Math.floor(candidateTiles.length * 0.22),
+        Math.max(12, neededCompanions * 3 + 3)
+      )
+    );
+
+    const occupiedWorld = [];
+    const pickSpacedPosition = function (minDist) {
+      for (let i = 0; i < candidateTiles.length; i++) {
+        const t = candidateTiles[i];
+        if (t._used) continue;
+        const pos = tileToWorld(t.col, t.row);
+        const jitterX = (Math.random() - 0.5) * 14;
+        const jitterY = (Math.random() - 0.5) * 14;
+        const px = pos.x + jitterX;
+        const py = pos.y + jitterY;
+
+        let tooClose = false;
+        for (let j = 0; j < occupiedWorld.length; j++) {
+          if (Math.hypot(px - occupiedWorld[j].x, py - occupiedWorld[j].y) < minDist) {
+            tooClose = true;
+            break;
+          }
+        }
+        if (!tooClose) {
+          t._used = true;
+          occupiedWorld.push({ x: px, y: py });
+          return { x: px, y: py };
+        }
+      }
+      // Relax spacing fallback if map is dense
+      for (let i = 0; i < candidateTiles.length; i++) {
+        const t = candidateTiles[i];
+        if (!t._used) {
+          t._used = true;
+          const pos = tileToWorld(t.col, t.row);
+          occupiedWorld.push(pos);
+          return pos;
+        }
+      }
+      return null;
+    };
+
+    // Spawn wild HanziMochi characters first with comfortable spacing
+    const starterEntry = state.dataset.charMap.get(state.team[0].char) || state.effectivePool[0];
+    const wildEntries = sampleWildCharacters(state.dataset, state.effectivePool, starterEntry, wildTarget);
+    const wildMochis = [];
+    for (let i = 0; i < wildEntries.length; i++) {
+      const pos = pickSpacedPosition(TILE_SIZE * 2.1);
+      if (!pos) break;
+      wildMochis.push({
+        id: 'wild_' + i,
+        entry: wildEntries[i],
+        x: pos.x,
+        y: pos.y,
+        palette: MOCHI_PALETTES[i % MOCHI_PALETTES.length],
+        bobOffset: Math.random() * Math.PI * 2,
+        recruited: false
+      });
+    }
+
+    // Spawn mushrooms across remaining reachable tiles
+    const mushrooms = [];
+    for (let i = 0; i < mushroomTarget; i++) {
+      const pos = pickSpacedPosition(TILE_SIZE * 1.15);
+      if (!pos) break;
+      mushrooms.push({
+        id: 'mush_' + i,
+        x: pos.x,
+        y: pos.y,
+        style: MUSHROOM_STYLES[i % MUSHROOM_STYLES.length],
+        swayOffset: Math.random() * Math.PI * 2,
+        scale: 0.9 + Math.random() * 0.2,
+        eaten: false
+      });
+    }
+
+    // Generate subtle non-blocking grass tufts & tiny flowers for cozy atmosphere
+    const decors = [];
+    for (let r = 1; r < rows - 1; r++) {
+      for (let c = 1; c < cols - 1; c++) {
+        if (grid[r][c] === TILE_GROUND && Math.random() < 0.28) {
+          decors.push({
+            x: (c + 0.2 + Math.random() * 0.6) * TILE_SIZE,
+            y: (r + 0.2 + Math.random() * 0.6) * TILE_SIZE,
+            kind: Math.random() < 0.45 ? 'flower' : 'grass',
+            color: ['#FFF8B8', '#FFD2DE', '#FFFFFF', '#D8F5FF'][Math.floor(Math.random() * 4)],
+            size: 3 + Math.random() * 2.5
+          });
+        }
+      }
+    }
+
+    state.player.x = spawnPos.x;
+    state.player.y = spawnPos.y;
+
+    return {
+      cols: cols,
+      rows: rows,
+      tileSize: TILE_SIZE,
+      width: width,
+      height: height,
+      grid: grid,
+      spawn: spawnPos,
+      exit: exitPos,
+      wildMochis: wildMochis,
+      mushrooms: mushrooms,
+      decors: decors
+    };
+  }
+
+  /**
+   * Resolve circle collision against blocking tiles smoothly (sliding along walls).
+   */
+  function moveWithCollision(map, entity, dx, dy, radius) {
+    const r = radius;
+    const ts = map.tileSize;
+
+    const collides = function (nx, ny) {
+      const minC = Math.max(0, Math.floor((nx - r) / ts));
+      const maxC = Math.min(map.cols - 1, Math.floor((nx + r) / ts));
+      const minR = Math.max(0, Math.floor((ny - r) / ts));
+      const maxR = Math.min(map.rows - 1, Math.floor((ny + r) / ts));
+
+      for (let row = minR; row <= maxR; row++) {
+        for (let col = minC; col <= maxC; col++) {
+          if (!isBlocking(map.grid[row][col])) continue;
+          // Slightly inset hitbox for forgiving, cozy movement feel
+          const inset = 5;
+          const left = col * ts + inset;
+          const right = (col + 1) * ts - inset;
+          const top = row * ts + inset;
+          const bottom = (row + 1) * ts - inset;
+          const closestX = Math.max(left, Math.min(nx, right));
+          const closestY = Math.max(top, Math.min(ny, bottom));
+          const distSq = (nx - closestX) * (nx - closestX) + (ny - closestY) * (ny - closestY);
+          if (distSq < r * r) {
+            return true;
+          }
+        }
+      }
+      return false;
+    };
+
+    const nextX = Math.max(r, Math.min(map.width - r, entity.x + dx));
+    if (!collides(nextX, entity.y)) {
+      entity.x = nextX;
+    }
+
+    const nextY = Math.max(r, Math.min(map.height - r, entity.y + dy));
+    if (!collides(entity.x, nextY)) {
+      entity.y = nextY;
+    }
+  }
+
+  HM.MapGen = {
+    TILE_SIZE: TILE_SIZE,
+    TILE_GROUND: TILE_GROUND,
+    TILE_TREE: TILE_TREE,
+    TILE_BUSH: TILE_BUSH,
+    TILE_ROCK: TILE_ROCK,
+    TILE_PATH: TILE_PATH,
+    generateMap: generateMap,
+    moveWithCollision: moveWithCollision
+  };
+})(window);

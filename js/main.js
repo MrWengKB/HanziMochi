@@ -1,0 +1,669 @@
+(function (global) {
+  'use strict';
+
+  const HM = (global.HM = global.HM || {});
+
+  // DOM References
+  const el = {
+    startScreen: document.getElementById('start-screen'),
+    gameScreen: document.getElementById('game-screen'),
+    gradeSelect: document.getElementById('grade-select'),
+    lessonSelect: document.getElementById('lesson-select'),
+    scopeSummary: document.getElementById('scope-summary'),
+    startBtn: document.getElementById('start-btn'),
+    dataSourceBadge: document.getElementById('data-source-badge'),
+    pwaInstallBtn: document.getElementById('pwa-install-btn'),
+    csvFileInput: document.getElementById('csv-file-input'),
+
+    hudStage: document.getElementById('hud-stage'),
+    hudLevel: document.getElementById('hud-level'),
+    hudGrowth: document.getElementById('hud-growth'),
+    hudLevelBar: document.getElementById('hud-level-bar'),
+    hudSlotPill: document.getElementById('hud-slot-pill'),
+    hudSlots: document.getElementById('hud-slots'),
+    hudGoalPill: document.getElementById('hud-goal-pill'),
+    hudGoal: document.getElementById('hud-goal'),
+
+    btnMute: document.getElementById('btn-mute'),
+    btnHelp: document.getElementById('btn-help'),
+    btnRestart: document.getElementById('btn-restart'),
+    btnMenu: document.getElementById('btn-menu'),
+
+    canvas: document.getElementById('game-canvas'),
+    toastContainer: document.getElementById('toast-container'),
+    controlHint: document.getElementById('control-hint'),
+
+    recruitCard: document.getElementById('recruit-card'),
+    previewChar: document.getElementById('preview-char'),
+    previewPinyin: document.getElementById('preview-pinyin'),
+    recruitStatus: document.getElementById('recruit-status'),
+    confirmRecruitBtn: document.getElementById('confirm-recruit-btn'),
+
+    memberCountBadge: document.getElementById('member-count-badge'),
+    mushroomYieldBadge: document.getElementById('mushroom-yield-badge'),
+    memberList: document.getElementById('member-list'),
+
+    clearModal: document.getElementById('clear-modal'),
+    clearTitle: document.getElementById('clear-title'),
+    clearSubtitle: document.getElementById('clear-subtitle'),
+    clearTeamSize: document.getElementById('clear-team-size'),
+    clearGrowth: document.getElementById('clear-growth'),
+    clearLevel: document.getElementById('clear-level'),
+    clearMushrooms: document.getElementById('clear-mushrooms'),
+    clearTeamChips: document.getElementById('clear-team-chips'),
+    clearSynergySection: document.getElementById('clear-synergy-section'),
+    clearSynergyChips: document.getElementById('clear-synergy-chips'),
+    btnNextStage: document.getElementById('btn-next-stage'),
+    btnReplayStage: document.getElementById('btn-replay-stage'),
+    btnClearMenu: document.getElementById('btn-clear-menu'),
+
+    helpModal: document.getElementById('help-modal'),
+    btnCloseHelp: document.getElementById('btn-close-help'),
+    btnHelpOk: document.getElementById('btn-help-ok')
+  };
+
+  let dataset = null;
+  let selectedGrade = '';
+  let selectedLesson = '';
+  let effectivePool = [];
+  let gameState = null;
+  let renderer = null;
+  let inputCtrl = null;
+  let rafId = null;
+  let lastTimestamp = 0;
+  let elapsedTime = 0;
+  let hasMovedOnce = false;
+  let lastPreviewWildId = null;
+  let lastPreviewCanRecruit = null;
+  let deferredInstallPrompt = null;
+
+  /* ==================== Curriculum Selection UI ==================== */
+  function populateGradeSelect() {
+    el.gradeSelect.innerHTML = '';
+    dataset.grades.forEach(function (g) {
+      const opt = document.createElement('option');
+      opt.value = g;
+      opt.textContent = g;
+      el.gradeSelect.appendChild(opt);
+    });
+
+    // Pick a rich default: Grade 1 Lesson 10 if available, otherwise last lesson of first grade
+    if (dataset.grades.indexOf('一年级') !== -1) {
+      selectedGrade = '一年级';
+    } else {
+      selectedGrade = dataset.grades[0] || '';
+    }
+    el.gradeSelect.value = selectedGrade;
+    populateLessonSelect(true);
+  }
+
+  function populateLessonSelect(useFriendlyDefault) {
+    const lessons = dataset.lessonsByGrade[selectedGrade] || [];
+    el.lessonSelect.innerHTML = '';
+    lessons.forEach(function (l) {
+      const opt = document.createElement('option');
+      opt.value = l;
+      opt.textContent = l;
+      el.lessonSelect.appendChild(opt);
+    });
+
+    if (useFriendlyDefault && selectedGrade === '一年级' && lessons.indexOf('第十课') !== -1) {
+      selectedLesson = '第十课';
+    } else if (lessons.length > 0) {
+      selectedLesson = lessons[lessons.length - 1];
+    } else {
+      selectedLesson = '';
+    }
+    el.lessonSelect.value = selectedLesson;
+    updateScopePreview();
+  }
+
+  function updateScopePreview() {
+    effectivePool = HM.Data.getEffectivePool(dataset, selectedGrade, selectedLesson);
+    const stats = HM.Data.getPoolStats(dataset, effectivePool);
+    el.scopeSummary.innerHTML =
+      '生效字库至 <strong>' + selectedGrade + ' · ' + selectedLesson + '</strong>：共 ' +
+      '<strong>' + stats.totalChars + '</strong> 个汉字（独体字 <strong>' + stats.singleBodyCount +
+      '</strong> 个，可组词语 <strong>' + stats.wordCount +
+      '</strong> 个，合体组字 <strong>' + stats.compCount + '</strong> 组）';
+    el.startBtn.disabled = effectivePool.length === 0;
+  }
+
+  function updateDataBadge() {
+    if (dataset.source === 'fallback') {
+      el.dataSourceBadge.textContent = '内置测试字库（' + dataset.entries.length + ' 字）';
+    } else {
+      el.dataSourceBadge.textContent = '已加载 ' + dataset.source + '（' + dataset.entries.length + ' 字）';
+    }
+  }
+
+  /* ==================== Toast & HUD & Member Board ==================== */
+  function showToast(text, type, durationMs) {
+    const toast = document.createElement('div');
+    toast.className = 'event-toast type-' + (type || 'recruit');
+    toast.textContent = text;
+    el.toastContainer.appendChild(toast);
+
+    // Keep at most 4 toasts stacked neatly
+    while (el.toastContainer.children.length > 4) {
+      el.toastContainer.removeChild(el.toastContainer.firstChild);
+    }
+
+    const ttl = durationMs || (type === 'compose' ? 3800 : 2800);
+    setTimeout(function () {
+      toast.classList.add('fade-out');
+      setTimeout(function () {
+        if (toast.parentElement) toast.parentElement.removeChild(toast);
+      }, 360);
+    }, ttl);
+  }
+
+  function updateHUD() {
+    if (!gameState) return;
+    const growth = HM.GameState.round1(gameState.growth);
+    const level = HM.GameState.getLevel(growth);
+    const progressPct = Math.round(HM.GameState.getLevelProgress(growth) * 100);
+    const maxSlots = HM.GameState.getMaxRecruitSlots(growth);
+    const usedSlots = gameState.recruitedCount;
+    const teamSize = gameState.team.length;
+    const reqSize = gameState.requiredTeamSize;
+    const yieldVal = HM.GameState.getMushroomYield(growth);
+
+    el.hudStage.textContent = '第 ' + gameState.stageLevel + ' 关';
+    el.hudLevel.textContent = 'Lv.' + level;
+    el.hudGrowth.textContent = growth.toFixed(1);
+    el.hudLevelBar.style.width = progressPct + '%';
+
+    el.hudSlots.textContent = usedSlots + ' / ' + maxSlots;
+    el.hudSlotPill.classList.toggle('has-slot', usedSlots < maxSlots);
+
+    el.hudGoal.textContent = teamSize + ' / ' + reqSize;
+    el.hudGoalPill.classList.toggle('goal-met', teamSize >= reqSize);
+
+    el.memberCountBadge.textContent = teamSize + ' 人';
+    el.mushroomYieldBadge.textContent = '🍄 +' + yieldVal.toFixed(1) + '/个';
+  }
+
+  function renderMemberBoard() {
+    if (!gameState) return;
+    el.memberList.innerHTML = '';
+    gameState.team.forEach(function (member) {
+      const chip = document.createElement('div');
+      chip.className = 'member-chip origin-' + member.origin;
+      if (member.formula) {
+        chip.title = '合体诞生：' + member.formula;
+      } else if (member.origin === 'starter') {
+        chip.title = '初始独体字';
+      }
+
+      if (member.origin === 'compose') {
+        const badge = document.createElement('span');
+        badge.className = 'chip-badge';
+        badge.textContent = '✨';
+        chip.appendChild(badge);
+      }
+
+      const chSpan = document.createElement('span');
+      chSpan.className = 'chip-char';
+      chSpan.textContent = member.char;
+      chip.appendChild(chSpan);
+
+      const pySpan = document.createElement('span');
+      pySpan.className = 'chip-pinyin';
+      pySpan.textContent = member.displayPinyin || member.pinyin || '';
+      chip.appendChild(pySpan);
+
+      el.memberList.appendChild(chip);
+    });
+
+    // Smoothly scroll member board to newest member on right
+    el.memberList.scrollLeft = el.memberList.scrollWidth;
+  }
+
+  /**
+   * Update proximity preview card (strictly NO spoilers about potential synergies).
+   */
+  function updateRecruitPreviewUI() {
+    if (!gameState || gameState.stageCleared || gameState.paused) {
+      el.recruitCard.classList.add('hidden');
+      lastPreviewWildId = null;
+      return;
+    }
+
+    const wild = gameState.nearbyWild;
+    if (!wild || wild.recruited) {
+      el.recruitCard.classList.add('hidden');
+      lastPreviewWildId = null;
+      return;
+    }
+
+    const canRec = HM.GameState.canRecruit(gameState);
+    if (lastPreviewWildId === wild.id && lastPreviewCanRecruit === canRec) {
+      // Keep needed growth fresh if growth changed
+      if (!canRec) {
+        const need = HM.GameState.getGrowthToNextSlot(gameState.growth);
+        el.recruitStatus.textContent = '需要更多成长值（还差 ' + need.toFixed(1) + ' 点）';
+      }
+      return;
+    }
+
+    lastPreviewWildId = wild.id;
+    lastPreviewCanRecruit = canRec;
+
+    el.previewChar.textContent = wild.entry.char;
+    el.previewPinyin.textContent = wild.entry.displayPinyin || wild.entry.pinyin || '';
+
+    if (canRec) {
+      el.recruitStatus.textContent = '结合底部成员板，确认是否结伴？';
+      el.recruitStatus.classList.remove('warn');
+      el.confirmRecruitBtn.disabled = false;
+    } else {
+      const need = HM.GameState.getGrowthToNextSlot(gameState.growth);
+      el.recruitStatus.textContent = '需要更多成长值（还差 ' + need.toFixed(1) + ' 点）';
+      el.recruitStatus.classList.add('warn');
+      el.confirmRecruitBtn.disabled = true;
+    }
+
+    el.recruitCard.classList.remove('hidden');
+  }
+
+  /* ==================== Core Gameplay Actions ==================== */
+  function handleConfirmRecruit() {
+    if (!gameState || gameState.stageCleared || gameState.paused) return;
+    const wild = gameState.nearbyWild;
+    if (!wild || wild.recruited) return;
+
+    const result = HM.GameState.recruitWild(gameState, wild);
+    if (!result.ok) {
+      if (result.reason === 'insufficient_growth') {
+        HM.Audio.playBlocked();
+        showToast('需要更多成长值（还差 ' + result.needed.toFixed(1) + ' 点可解锁名额）', 'warn', 2000);
+      }
+      return;
+    }
+
+    inputCtrl.clearTarget();
+    gameState.nearbyWild = null;
+    lastPreviewWildId = null;
+    updateRecruitPreviewUI();
+
+    // Visual & Audio feedback per event
+    let playedCompose = false;
+    let playedWord = false;
+    let playedPinyin = false;
+    let floatOffset = 0;
+
+    result.events.forEach(function (ev) {
+      if (ev.type === 'recruit') {
+        HM.Audio.playRecruit();
+        renderer.spawnBurst(wild.x, wild.y, ['#FFE066', '#FFF8E7', '#7AE582', '#FFB5C2'], 18);
+        renderer.spawnFloatText(wild.x, wild.y - 24, '+' + ev.char, '#FFFDF7', 1.15);
+      } else if (ev.type === 'compose') {
+        playedCompose = true;
+        showToast(ev.text, 'compose', 4200);
+        renderer.spawnBurst(gameState.player.x, gameState.player.y, ['#FFD166', '#FF9F1C', '#FFFFFF', '#FF6B6B'], 28);
+        renderer.spawnFloatText(gameState.player.x, gameState.player.y - 34 - floatOffset, ev.formula, '#FFE066', 1.25);
+        floatOffset += 24;
+      } else if (ev.type === 'word') {
+        playedWord = true;
+        showToast(ev.text, 'word', 3400);
+        renderer.spawnBurst(gameState.player.x, gameState.player.y, ['#62D478', '#B8F2C0', '#FFF9DB'], 16);
+        renderer.spawnFloatText(gameState.player.x, gameState.player.y - 34 - floatOffset, ev.word + ' +2', '#B7F7C4', 1.1);
+        floatOffset += 22;
+      } else if (ev.type === 'initial' || ev.type === 'final') {
+        playedPinyin = true;
+        showToast(ev.text, ev.type, 3000);
+        renderer.spawnFloatText(gameState.player.x, gameState.player.y - 34 - floatOffset, '+0.5', '#CBE7FF', 1.0);
+        floatOffset += 20;
+      } else if (ev.type === 'levelup') {
+        showToast(ev.text, 'levelup', 3200);
+        setTimeout(function () { HM.Audio.playLevelUp(); }, 220);
+      }
+    });
+
+    if (playedCompose) {
+      setTimeout(function () { HM.Audio.playCompose(); }, 100);
+    } else if (playedWord) {
+      setTimeout(function () { HM.Audio.playWord(); }, 100);
+    } else if (playedPinyin) {
+      setTimeout(function () { HM.Audio.playPinyin(); }, 100);
+    }
+
+    // If no synergy triggered, show simple recruit toast
+    if (result.events.length === 1) {
+      showToast(result.events[0].text, 'recruit', 2000);
+    }
+
+    updateHUD();
+    renderMemberBoard();
+  }
+
+  function openStageClearModal() {
+    gameState.stageCleared = true;
+    inputCtrl.clearTarget();
+    updateRecruitPreviewUI();
+    HM.Audio.playStageClear();
+
+    const growth = HM.GameState.round1(gameState.growth);
+    const level = HM.GameState.getLevel(growth);
+
+    el.clearTitle.textContent = '第 ' + gameState.stageLevel + ' 关通关！';
+    el.clearSubtitle.textContent =
+      '队伍共聚集了 ' + gameState.team.length + ' 位字圆圆同伴（目标 ' + gameState.requiredTeamSize + ' 人）';
+    el.clearTeamSize.textContent = gameState.team.length + ' 人';
+    el.clearGrowth.textContent = growth.toFixed(1);
+    el.clearLevel.textContent = 'Lv.' + level;
+    el.clearMushrooms.textContent = gameState.mushroomsEaten + ' 个';
+
+    el.clearTeamChips.innerHTML = '';
+    gameState.team.forEach(function (m) {
+      const chip = document.createElement('span');
+      chip.className = 'summary-chip' + (m.origin === 'compose' ? ' compose' : '');
+      chip.textContent = m.char + (m.pinyin ? ' (' + m.pinyin + ')' : '');
+      el.clearTeamChips.appendChild(chip);
+    });
+
+    el.clearSynergyChips.innerHTML = '';
+    const comps = gameState.stats.compositions;
+    const words = gameState.stats.words;
+    if (comps.length === 0 && words.length === 0) {
+      const emptyNote = document.createElement('span');
+      emptyNote.className = 'summary-chip';
+      emptyNote.textContent = '声母匹配 ' + gameState.stats.initialMatches + ' 次 · 韵母匹配 ' + gameState.stats.finalMatches + ' 次';
+      el.clearSynergyChips.appendChild(emptyNote);
+    } else {
+      comps.forEach(function (f) {
+        const chip = document.createElement('span');
+        chip.className = 'summary-chip compose';
+        chip.textContent = '✨ ' + f;
+        el.clearSynergyChips.appendChild(chip);
+      });
+      words.forEach(function (w) {
+        const chip = document.createElement('span');
+        chip.className = 'summary-chip word';
+        chip.textContent = '📝 ' + w;
+        el.clearSynergyChips.appendChild(chip);
+      });
+    }
+
+    el.btnNextStage.textContent = '进入第 ' + (gameState.stageLevel + 1) + ' 关 →';
+    el.clearModal.classList.remove('hidden');
+  }
+
+  /* ==================== Stage Lifecycle & Main Loop ==================== */
+  function startStage(stageLevel) {
+    el.clearModal.classList.add('hidden');
+    el.helpModal.classList.add('hidden');
+    el.toastContainer.innerHTML = '';
+
+    gameState = HM.GameState.createStageState(dataset, effectivePool, stageLevel);
+    gameState.map = HM.MapGen.generateMap(gameState);
+
+    el.startScreen.classList.add('hidden');
+    el.gameScreen.classList.remove('hidden');
+
+    if (!renderer) {
+      renderer = HM.Renderer.createRenderer(el.canvas);
+    }
+    if (!inputCtrl) {
+      inputCtrl = HM.Input.createInputController(el.canvas, {
+        getCamera: function () { return renderer.camera; },
+        getState: function () { return gameState; },
+        onConfirmRecruit: handleConfirmRecruit
+      });
+    }
+
+    renderer.resize();
+    renderer.clearEffects();
+    renderer.snapCamera(gameState);
+    inputCtrl.clearTarget();
+
+    lastPreviewWildId = null;
+    lastPreviewCanRecruit = null;
+    updateHUD();
+    renderMemberBoard();
+    updateRecruitPreviewUI();
+
+    showToast(
+      '第 ' + stageLevel + ' 关开始！你的初始字圆圆是「' + gameState.team[0].char + '」，需聚集 ' + gameState.requiredTeamSize + ' 人通关！',
+      'recruit',
+      3200
+    );
+
+    if (!rafId) {
+      lastTimestamp = performance.now();
+      rafId = requestAnimationFrame(gameLoop);
+    }
+  }
+
+  function updateGameplay(dt) {
+    if (!gameState || gameState.paused || gameState.stageCleared) return;
+
+    if (gameState.exitWarnCooldown > 0) {
+      gameState.exitWarnCooldown = Math.max(0, gameState.exitWarnCooldown - dt);
+    }
+
+    // 1. Movement
+    const move = inputCtrl.getMoveVector(gameState, dt);
+    if (move.vx !== 0 || move.vy !== 0) {
+      if (!hasMovedOnce) {
+        hasMovedOnce = true;
+        setTimeout(function () { el.controlHint.classList.add('faded'); }, 3500);
+      }
+      const speed = HM.Data.CONFIG.PLAYER_SPEED;
+      HM.MapGen.moveWithCollision(
+        gameState.map,
+        gameState.player,
+        move.vx * speed * dt,
+        move.vy * speed * dt,
+        HM.Data.CONFIG.PLAYER_RADIUS - 3
+      );
+      gameState.player.facingX = move.vx;
+      gameState.player.facingY = move.vy;
+    }
+
+    // 2. Eat nearby mushrooms
+    const mushrooms = gameState.map.mushrooms;
+    for (let i = 0; i < mushrooms.length; i++) {
+      const m = mushrooms[i];
+      if (m.eaten) continue;
+      const dist = Math.hypot(gameState.player.x - m.x, gameState.player.y - m.y);
+      if (dist <= HM.Data.CONFIG.EAT_DISTANCE) {
+        const events = HM.GameState.eatMushroom(gameState, m);
+        HM.Audio.playMushroom();
+        renderer.spawnBurst(m.x, m.y, [m.style.cap, '#FFF6D6', '#7AD97E'], 10);
+        events.forEach(function (ev) {
+          if (ev.type === 'mushroom') {
+            renderer.spawnFloatText(m.x, m.y - 16, '+' + ev.gain.toFixed(1), '#FFE57F', 1.0);
+          } else if (ev.type === 'levelup') {
+            HM.Audio.playLevelUp();
+            showToast(ev.text, 'levelup', 3200);
+            renderer.spawnBurst(gameState.player.x, gameState.player.y, ['#FFD166', '#62D478', '#FFFFFF'], 22);
+          }
+        });
+        updateHUD();
+      }
+    }
+
+    // 3. Detect closest wild mochi within preview distance (anti-misclick!)
+    let closestWild = null;
+    let closestDist = HM.Data.CONFIG.PREVIEW_DISTANCE;
+    const wilds = gameState.map.wildMochis;
+    for (let i = 0; i < wilds.length; i++) {
+      const w = wilds[i];
+      if (w.recruited) continue;
+      const dist = Math.hypot(gameState.player.x - w.x, gameState.player.y - w.y);
+      if (dist < closestDist) {
+        closestDist = dist;
+        closestWild = w;
+      }
+    }
+    gameState.nearbyWild = closestWild;
+    updateRecruitPreviewUI();
+
+    // 4. Exit portal check
+    const distExit = Math.hypot(
+      gameState.player.x - gameState.map.exit.x,
+      gameState.player.y - gameState.map.exit.y
+    );
+    if (distExit <= HM.Data.CONFIG.EXIT_DISTANCE) {
+      if (HM.GameState.canExitStage(gameState)) {
+        openStageClearModal();
+      } else if (gameState.exitWarnCooldown <= 0) {
+        const missing = gameState.requiredTeamSize - gameState.team.length;
+        HM.Audio.playBlocked();
+        showToast('还差 ' + missing + ' 名同伴才能通关！先去吃蘑菇结伴吧～', 'warn', 2400);
+        gameState.exitWarnCooldown = 2.6;
+      }
+    }
+  }
+
+  function gameLoop(timestamp) {
+    const dt = Math.min(0.05, Math.max(0.001, (timestamp - lastTimestamp) / 1000));
+    lastTimestamp = timestamp;
+    elapsedTime += dt;
+
+    if (gameState && !el.gameScreen.classList.contains('hidden')) {
+      updateGameplay(dt);
+      renderer.updateCamera(gameState, dt);
+      renderer.updateEffects(dt);
+      renderer.render(gameState, elapsedTime, inputCtrl.getPointerVisual());
+    }
+
+    rafId = requestAnimationFrame(gameLoop);
+  }
+
+  /* ==================== Event Bindings & Init ==================== */
+  function bindEvents() {
+    el.gradeSelect.addEventListener('change', function () {
+      selectedGrade = el.gradeSelect.value;
+      populateLessonSelect(false);
+    });
+
+    el.lessonSelect.addEventListener('change', function () {
+      selectedLesson = el.lessonSelect.value;
+      updateScopePreview();
+    });
+
+    el.startBtn.addEventListener('click', function () {
+      startStage(1);
+    });
+
+    el.csvFileInput.addEventListener('change', function (e) {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function () {
+        try {
+          dataset = HM.Data.parseCSVText(String(reader.result || ''), file.name);
+          updateDataBadge();
+          populateGradeSelect();
+        } catch (err) {
+          alert('CSV 解析失败：' + err.message);
+        }
+      };
+      reader.readAsText(file, 'utf-8');
+    });
+
+    el.confirmRecruitBtn.addEventListener('click', function () {
+      handleConfirmRecruit();
+    });
+
+    el.btnMute.addEventListener('click', function () {
+      const muted = HM.Audio.toggleMute();
+      el.btnMute.textContent = muted ? '🔇' : '🔊';
+    });
+
+    el.btnHelp.addEventListener('click', function () {
+      if (gameState) gameState.paused = true;
+      el.helpModal.classList.remove('hidden');
+    });
+
+    const closeHelp = function () {
+      el.helpModal.classList.add('hidden');
+      if (gameState) gameState.paused = false;
+    };
+    el.btnCloseHelp.addEventListener('click', closeHelp);
+    el.btnHelpOk.addEventListener('click', closeHelp);
+
+    el.btnRestart.addEventListener('click', function () {
+      if (gameState) startStage(gameState.stageLevel);
+    });
+
+    const returnToMenu = function () {
+      el.clearModal.classList.add('hidden');
+      el.helpModal.classList.add('hidden');
+      el.gameScreen.classList.add('hidden');
+      el.startScreen.classList.remove('hidden');
+      if (gameState) {
+        gameState.paused = true;
+      }
+      if (inputCtrl) inputCtrl.clearTarget();
+    };
+
+    el.btnMenu.addEventListener('click', returnToMenu);
+    el.btnClearMenu.addEventListener('click', returnToMenu);
+
+    el.btnNextStage.addEventListener('click', function () {
+      if (gameState) startStage(gameState.stageLevel + 1);
+    });
+
+    el.btnReplayStage.addEventListener('click', function () {
+      if (gameState) startStage(gameState.stageLevel);
+    });
+
+    global.addEventListener('resize', function () {
+      if (renderer && !el.gameScreen.classList.contains('hidden')) {
+        renderer.resize();
+      }
+    });
+
+    // PWA install prompt support
+    global.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      if (el.pwaInstallBtn) {
+        el.pwaInstallBtn.classList.remove('hidden');
+      }
+    });
+
+    if (el.pwaInstallBtn) {
+      el.pwaInstallBtn.addEventListener('click', async function () {
+        if (!deferredInstallPrompt) return;
+        deferredInstallPrompt.prompt();
+        try {
+          await deferredInstallPrompt.userChoice;
+        } catch (_) {}
+        deferredInstallPrompt = null;
+        el.pwaInstallBtn.classList.add('hidden');
+      });
+    }
+
+    global.addEventListener('appinstalled', function () {
+      deferredInstallPrompt = null;
+      if (el.pwaInstallBtn) {
+        el.pwaInstallBtn.classList.add('hidden');
+      }
+    });
+  }
+
+  function registerServiceWorker() {
+    if (!('serviceWorker' in navigator)) return;
+    if (global.location.protocol !== 'http:' && global.location.protocol !== 'https:') return;
+    global.addEventListener('load', function () {
+      navigator.serviceWorker.register('./sw.js').catch(function (err) {
+        console.warn('[HanziMochi] Service Worker 注册失败:', err);
+      });
+    });
+  }
+
+  async function init() {
+    registerServiceWorker();
+    bindEvents();
+    dataset = await HM.Data.loadDataset();
+    updateDataBadge();
+    populateGradeSelect();
+  }
+
+  init();
+})(window);

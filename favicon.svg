@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <radialGradient id="bgGlow" cx="35%" cy="28%" r="72%">
+      <stop offset="0%" stop-color="#FFFDF5"/>
+      <stop offset="100%" stop-color="#E7F4DB"/>
+    </radialGradient>
+    <radialGradient id="capGrad" cx="35%" cy="28%" r="70%">
+      <stop offset="0%" stop-color="#FF7F73"/>
+      <stop offset="60%" stop-color="#E85D55"/>
+      <stop offset="100%" stop-color="#C8423D"/>
+    </radialGradient>
+    <linearGradient id="stemGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FFF8EC"/>
+      <stop offset="68%" stop-color="#F7E6C8"/>
+      <stop offset="100%" stop-color="#E4CCA6"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Soft rounded storybook badge background -->
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#bgGlow)" stroke="#CFE3BD" stroke-width="2.5"/>
+
+  <!-- Soft ground shadow -->
+  <ellipse cx="32" cy="53.5" rx="16" ry="4" fill="#8BB876" opacity="0.45"/>
+
+  <!-- Plump mushroom stem -->
+  <path d="M23.5 34.5 C23.5 42 21.5 47 22.5 50.5 C23.3 53 27 54 32 54 C37 54 40.7 53 41.5 50.5 C42.5 47 40.5 42 40.5 34.5 Z"
+        fill="url(#stemGrad)" stroke="#6B4226" stroke-width="2.6" stroke-linejoin="round"/>
+
+  <!-- Cap underside shadow -->
+  <ellipse cx="32" cy="35" rx="17" ry="4.5" fill="#DFC39B"/>
+
+  <!-- Cute mushroom cap -->
+  <path d="M10 34.5 C10 19.5 19.5 11 32 11 C44.5 11 54 19.5 54 34.5 C54 38.2 44.5 39.8 32 39.8 C19.5 39.8 10 38.2 10 34.5 Z"
+        fill="url(#capGrad)" stroke="#6B4226" stroke-width="2.6" stroke-linejoin="round"/>
+
+  <!-- Cap creamy spots -->
+  <circle cx="21" cy="24.5" r="4.5" fill="#FFF7E8"/>
+  <circle cx="34.5" cy="19.5" r="3.8" fill="#FFF7E8"/>
+  <circle cx="44" cy="27.5" r="3.6" fill="#FFF7E8"/>
+  <circle cx="29.5" cy="31.5" r="2.7" fill="#FFF7E8"/>
+  <circle cx="15.5" cy="32.5" r="2.1" fill="#FFF7E8" opacity="0.9"/>
+
+  <!-- Subtle glossy cap highlight -->
+  <ellipse cx="25" cy="16.5" rx="4.2" ry="1.8" transform="rotate(-22 25 16.5)" fill="#FFFFFF" opacity="0.45"/>
+</svg>
