@@ -1,8 +1,9 @@
-const CACHE_NAME = 'hanzimochi-v4';
+const CACHE_NAME = 'hanzimochi-v5';
 
 const PRECACHE_ASSETS = [
   './',
   './index.html',
+  './privacy.html',
   './manifest.webmanifest',
   './favicon.svg',
   './css/style.css',

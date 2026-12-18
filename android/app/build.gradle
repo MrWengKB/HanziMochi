@@ -1,0 +1,87 @@
+plugins {
+    id 'com.android.application'
+}
+
+def versionProps = new Properties()
+file("../version.properties").withInputStream { versionProps.load(it) }
+
+// 签名信息来自环境变量（GitHub Actions secrets）
+def ksFile = System.getenv("ANDROID_KEYSTORE_FILE")
+def hasSigning = ksFile != null && new File(ksFile).exists()
+
+android {
+    namespace 'io.github.mrwengkb.hanzimochi'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'io.github.mrwengkb.hanzimochi'
+        minSdk 24
+        targetSdk 36
+        versionCode versionProps['VERSION_CODE'].toInteger()
+        versionName versionProps['VERSION_NAME']
+    }
+
+    signingConfigs {
+        release {
+            if (hasSigning) {
+                storeFile file(ksFile)
+                storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (hasSigning) signingConfig signingConfigs.release
+        }
+    }
+
+    // github：GitHub Release 的 APK，带“检查更新”
+    // play：上传 Google Play 的 AAB，Play 政策不允许应用自行更新，所以去掉
+    flavorDimensions = ['dist']
+    productFlavors {
+        github {
+            dimension 'dist'
+            buildConfigField 'boolean', 'SELF_UPDATE', 'true'
+        }
+        play {
+            dimension 'dist'
+            buildConfigField 'boolean', 'SELF_UPDATE', 'false'
+        }
+    }
+
+    buildFeatures { buildConfig true }
+
+    lint { checkReleaseBuilds false }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    sourceSets {
+        main { assets.srcDirs += ["$buildDir/generated/webassets"] }
+    }
+}
+
+// 把仓库根目录的网页文件打包进 APK / AAB（网页仍是唯一源码）
+def copyWebAssets = tasks.register('copyWebAssets', Copy) {
+    from(rootProject.file('..')) {
+        include 'index.html', 'privacy.html', 'css/**', 'js/**', 'icons/**', 'favicon.svg', 'manifest.webmanifest', 'hanzilist.csv'
+    }
+    into "$buildDir/generated/webassets/www"
+    // 如未来网页添加了 Google Analytics，App 构建时自动移除以保持零数据收集
+    doLast {
+        def f = file("$buildDir/generated/webassets/www/index.html")
+        f.setText(f.getText('UTF-8').replaceAll(/(?s)<!-- GA-START.*?<!-- GA-END -->\s*/, ''), 'UTF-8')
+    }
+}
+preBuild.dependsOn copyWebAssets
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.12.1'
+    implementation 'androidx.core:core:1.13.1'
+}

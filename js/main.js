@@ -866,6 +866,7 @@
   function registerServiceWorker() {
     if (!('serviceWorker' in navigator)) return;
     if (global.location.protocol !== 'http:' && global.location.protocol !== 'https:') return;
+    if (global.location.hostname === 'appassets.androidplatform.net') return;
     global.addEventListener('load', function () {
       navigator.serviceWorker.register('./sw.js').catch(function (err) {
         console.warn('[HanziMochi] Service Worker 注册失败:', err);
