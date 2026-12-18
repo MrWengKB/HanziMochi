@@ -259,7 +259,10 @@
     const reqSize = gameState.requiredTeamSize;
     const yieldVal = HM.GameState.getMushroomYield(growth);
 
-    el.hudStage.textContent = '第 ' + gameState.stageLevel + ' 关';
+    const biome = gameState.map ? HM.MapGen.getBiomeById(gameState.map.biomeId) : null;
+    el.hudStage.textContent = biome
+      ? (biome.icon + ' 第 ' + gameState.stageLevel + ' 关 · ' + biome.shortName)
+      : ('第 ' + gameState.stageLevel + ' 关');
     el.hudLevel.textContent = 'Lv.' + level;
     el.hudGrowth.textContent = growth.toFixed(1);
     el.hudLevelBar.style.width = progressPct + '%';
@@ -551,8 +554,9 @@
     enterGameView();
     persistCurrentGame();
 
+    const biome = HM.MapGen.getBiomeById(gameState.map.biomeId);
     showToast(
-      '第 ' + stageLevel + ' 关开始！你的初始字圆圆是「' + gameState.team[0].char + '」，需聚集 ' + gameState.requiredTeamSize + ' 人通关！',
+      biome.icon + ' ' + biome.name + ' · 第 ' + stageLevel + ' 关！初始字圆圆「' + gameState.team[0].char + '」，目标 ' + gameState.requiredTeamSize + ' 人！',
       'recruit',
       3200
     );

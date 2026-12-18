@@ -10,6 +10,116 @@
   const TILE_ROCK = 3;
   const TILE_PATH = 4;
 
+  const BIOMES = [
+    {
+      id: 'meadow',
+      name: '晨露草原',
+      shortName: '草原',
+      icon: '🌿',
+      outerBg: '#6A9E62',
+      groundA: '#A6D891',
+      groundB: '#9CD087',
+      pathFill: '#EBDAB6',
+      pathDetail: '#DFC99D',
+      minimapGround: 'rgba(158, 209, 136, 0.88)',
+      minimapObs: 'rgba(65, 118, 66, 0.92)',
+      decorColors: ['#FFF8B8', '#FFD2DE', '#FFFFFF', '#D8F5FF'],
+      obstacleWeights: [TILE_TREE, TILE_TREE, TILE_BUSH, TILE_BUSH, TILE_ROCK]
+    },
+    {
+      id: 'beach',
+      name: '暖阳沙滩',
+      shortName: '沙滩',
+      icon: '🏖️',
+      outerBg: '#46ACC0',
+      groundA: '#F6E2B3',
+      groundB: '#EFD8A5',
+      pathFill: '#D7AE7A',
+      pathDetail: '#BE925E',
+      minimapGround: 'rgba(242, 220, 170, 0.92)',
+      minimapObs: 'rgba(72, 168, 184, 0.92)',
+      decorColors: ['#FFF4E0', '#FFB5A7', '#FDE2A6', '#FFE5EC'],
+      obstacleWeights: [TILE_TREE, TILE_TREE, TILE_BUSH, TILE_BUSH, TILE_ROCK]
+    },
+    {
+      id: 'forest',
+      name: '秘境森林',
+      shortName: '森林',
+      icon: '🌲',
+      outerBg: '#325E40',
+      groundA: '#6FA96D',
+      groundB: '#66A065',
+      pathFill: '#CBB48C',
+      pathDetail: '#B29970',
+      minimapGround: 'rgba(108, 166, 106, 0.9)',
+      minimapObs: 'rgba(38, 84, 52, 0.94)',
+      decorColors: ['#E9F7A8', '#FFFFFF', '#F7D08A', '#B7E8A2'],
+      obstacleWeights: [TILE_TREE, TILE_TREE, TILE_TREE, TILE_BUSH, TILE_ROCK]
+    },
+    {
+      id: 'mountain',
+      name: '云端山地',
+      shortName: '山地',
+      icon: '⛰️',
+      outerBg: '#7A7162',
+      groundA: '#CBBCA0',
+      groundB: '#C1B295',
+      pathFill: '#E2DCCE',
+      pathDetail: '#C7BFB0',
+      minimapGround: 'rgba(198, 184, 156, 0.9)',
+      minimapObs: 'rgba(116, 106, 92, 0.94)',
+      decorColors: ['#EFEAD8', '#D9C79E', '#B4C79B', '#F4DFB0'],
+      obstacleWeights: [TILE_ROCK, TILE_ROCK, TILE_TREE, TILE_TREE, TILE_BUSH]
+    },
+    {
+      id: 'snow',
+      name: '极光雪原',
+      shortName: '雪原',
+      icon: '❄️',
+      outerBg: '#8EB3CE',
+      groundA: '#EAF4FB',
+      groundB: '#E0EEF8',
+      pathFill: '#C6DEF0',
+      pathDetail: '#AACBE3',
+      minimapGround: 'rgba(226, 240, 250, 0.94)',
+      minimapObs: 'rgba(112, 160, 196, 0.92)',
+      decorColors: ['#FFFFFF', '#CBE9FF', '#E3F2FD', '#B5DDFB'],
+      obstacleWeights: [TILE_TREE, TILE_TREE, TILE_BUSH, TILE_ROCK, TILE_ROCK]
+    },
+    {
+      id: 'sakura',
+      name: '樱花丘陵',
+      shortName: '樱丘',
+      icon: '🌸',
+      outerBg: '#7AA374',
+      groundA: '#B4DC9E',
+      groundB: '#AAD494',
+      pathFill: '#F2E0D2',
+      pathDetail: '#DFC4B2',
+      minimapGround: 'rgba(176, 216, 154, 0.9)',
+      minimapObs: 'rgba(224, 132, 162, 0.9)',
+      decorColors: ['#FFC4D6', '#FFE3EC', '#FFFFFF', '#FFB3C9'],
+      obstacleWeights: [TILE_TREE, TILE_TREE, TILE_BUSH, TILE_BUSH, TILE_ROCK]
+    }
+  ];
+
+  const BIOME_MAP = {};
+  BIOMES.forEach(function (b) { BIOME_MAP[b.id] = b; });
+
+  let lastBiomeId = null;
+
+  function getBiomeById(id) {
+    return BIOME_MAP[id] || BIOMES[0];
+  }
+
+  function pickBiome(excludeId) {
+    const avoid = excludeId || lastBiomeId;
+    const candidates = BIOMES.filter(function (b) { return b.id !== avoid; });
+    const chosen = candidates[Math.floor(Math.random() * candidates.length)] || BIOMES[0];
+    lastBiomeId = chosen.id;
+    return chosen;
+  }
+
   const MOCHI_PALETTES = [
     { body: '#FFF5E4', shade: '#F2DEC0', cheek: '#FFA8A8', text: '#4A3728' }, // Cream
     { body: '#FFE8EF', shade: '#F5CAD7', cheek: '#FF8FA3', text: '#573342' }, // Sakura
@@ -257,22 +367,23 @@
   }
 
   /**
-   * Generate a guaranteed-connected 2D woodland map for the given stageState.
+   * Generate a guaranteed-connected 2D themed biome map with richer obstacles.
    */
-  function generateMap(state) {
+  function generateMap(state, forcedBiomeId) {
     const stageLevel = state.stageLevel;
+    const biome = forcedBiomeId ? getBiomeById(forcedBiomeId) : pickBiome();
     const cols = Math.min(28, 22 + (stageLevel - 1) * 2);
     const rows = Math.min(22, 16 + Math.min(6, stageLevel - 1));
     const width = cols * TILE_SIZE;
     const height = rows * TILE_SIZE;
 
-    // Initialize grid with perimeter trees
+    // Initialize grid with perimeter obstacles
     const grid = [];
     for (let r = 0; r < rows; r++) {
       const rowArr = [];
       for (let c = 0; c < cols; c++) {
         if (r === 0 || r === rows - 1 || c === 0 || c === cols - 1) {
-          rowArr.push(TILE_TREE);
+          rowArr.push((r + c) % 5 === 0 ? TILE_ROCK : TILE_TREE);
         } else {
           rowArr.push(TILE_GROUND);
         }
@@ -283,22 +394,28 @@
     const spawnTile = { col: 2, row: rows - 3 };
     const exitTile = { col: cols - 3, row: 2 };
 
-    // Scatter organic obstacle clusters across interior
-    const clusterCount = Math.floor((cols * rows) * 0.06);
-    const obstacleTypes = [TILE_TREE, TILE_TREE, TILE_BUSH, TILE_BUSH, TILE_ROCK];
+    // Scatter richer, denser organic obstacle clusters across interior (~18-22% coverage)
+    const clusterCount = Math.floor((cols * rows) * 0.135);
+    const obstacleTypes = biome.obstacleWeights;
+    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
     for (let i = 0; i < clusterCount; i++) {
       const cx = 2 + Math.floor(Math.random() * (cols - 4));
       const cy = 2 + Math.floor(Math.random() * (rows - 4));
       const obsType = obstacleTypes[Math.floor(Math.random() * obstacleTypes.length)];
       grid[cy][cx] = obsType;
-      // Small 1-2 tile extension for natural look
-      if (Math.random() < 0.55) {
-        const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
+      // Grow organic 1-3 tile groves / ridges / ponds
+      const extraTiles = Math.random() < 0.35 ? 2 : (Math.random() < 0.75 ? 1 : 0);
+      let px = cx;
+      let py = cy;
+      for (let e = 0; e < extraTiles; e++) {
         const d = dirs[Math.floor(Math.random() * dirs.length)];
-        const nx = cx + d[0];
-        const ny = cy + d[1];
+        const nx = px + d[0];
+        const ny = py + d[1];
         if (nx > 1 && nx < cols - 2 && ny > 1 && ny < rows - 2) {
-          grid[ny][nx] = obsType;
+          grid[ny][nx] = Math.random() < 0.78 ? obsType : obstacleTypes[Math.floor(Math.random() * obstacleTypes.length)];
+          px = nx;
+          py = ny;
         }
       }
     }
@@ -316,15 +433,17 @@
     clearArea(spawnTile.col, spawnTile.row, 2);
     clearArea(exitTile.col, exitTile.row, 2);
 
-    // Carve two scenic winding paths between spawn and exit so exploration has loops
-    const carvePath = function (start, end, midCol, midRow) {
+    // Carve 3 scenic winding paths so dense obstacles still form fun explorable loops
+    const carvePath = function (start, end, midCol, midRow, paintPath) {
       let c = start.col;
       let r = start.row;
       const walkTo = function (tc, tr) {
         let guard = 0;
-        while ((c !== tc || r !== tr) && guard < 200) {
-          grid[r][c] = TILE_PATH;
-          if (r + 1 < rows - 1 && isBlocking(grid[r + 1][c])) grid[r + 1][c] = TILE_GROUND;
+        while ((c !== tc || r !== tr) && guard < 240) {
+          grid[r][c] = paintPath ? TILE_PATH : TILE_GROUND;
+          if (paintPath && r + 1 < rows - 1 && isBlocking(grid[r + 1][c]) && Math.random() < 0.5) {
+            grid[r + 1][c] = TILE_GROUND;
+          }
           if (c !== tc && (r === tr || Math.random() < 0.55)) {
             c += c < tc ? 1 : -1;
           } else if (r !== tr) {
@@ -332,14 +451,21 @@
           }
           guard++;
         }
-        grid[tr][tc] = TILE_PATH;
+        grid[tr][tc] = paintPath ? TILE_PATH : TILE_GROUND;
       };
       walkTo(midCol, midRow);
       walkTo(end.col, end.row);
     };
 
-    carvePath(spawnTile, exitTile, Math.floor(cols * 0.35), Math.floor(rows * 0.35));
-    carvePath(spawnTile, exitTile, Math.floor(cols * 0.68), Math.floor(rows * 0.68));
+    carvePath(spawnTile, exitTile, Math.floor(cols * 0.32), Math.floor(rows * 0.30), true);
+    carvePath(spawnTile, exitTile, Math.floor(cols * 0.70), Math.floor(rows * 0.72), true);
+    carvePath(
+      { col: Math.floor(cols * 0.25), row: Math.floor(rows * 0.25) },
+      { col: Math.floor(cols * 0.75), row: Math.floor(rows * 0.75) },
+      Math.floor(cols * 0.5),
+      Math.floor(rows * 0.5),
+      false
+    );
 
     // BFS flood-fill from spawnTile to guarantee 100% reachability
     const visited = [];
@@ -485,17 +611,18 @@
       });
     }
 
-    // Generate subtle non-blocking grass tufts & tiny flowers for cozy atmosphere
+    // Generate subtle non-blocking biome ground details (flowers, shells, snowflakes, pebbles, petals)
     const decors = [];
     for (let r = 1; r < rows - 1; r++) {
       for (let c = 1; c < cols - 1; c++) {
-        if (grid[r][c] === TILE_GROUND && Math.random() < 0.28) {
+        if (grid[r][c] === TILE_GROUND && Math.random() < 0.36) {
           decors.push({
-            x: (c + 0.2 + Math.random() * 0.6) * TILE_SIZE,
-            y: (r + 0.2 + Math.random() * 0.6) * TILE_SIZE,
-            kind: Math.random() < 0.45 ? 'flower' : 'grass',
-            color: ['#FFF8B8', '#FFD2DE', '#FFFFFF', '#D8F5FF'][Math.floor(Math.random() * 4)],
-            size: 3 + Math.random() * 2.5
+            x: (c + 0.18 + Math.random() * 0.64) * TILE_SIZE,
+            y: (r + 0.18 + Math.random() * 0.64) * TILE_SIZE,
+            kind: Math.random() < 0.5 ? 'accent' : 'tuft',
+            color: biome.decorColors[Math.floor(Math.random() * biome.decorColors.length)],
+            size: 3 + Math.random() * 2.8,
+            rot: Math.random() * Math.PI
           });
         }
       }
@@ -505,6 +632,7 @@
     state.player.y = spawnPos.y;
 
     return {
+      biomeId: biome.id,
       cols: cols,
       rows: rows,
       tileSize: TILE_SIZE,
@@ -570,6 +698,9 @@
     TILE_BUSH: TILE_BUSH,
     TILE_ROCK: TILE_ROCK,
     TILE_PATH: TILE_PATH,
+    BIOMES: BIOMES,
+    getBiomeById: getBiomeById,
+    pickBiome: pickBiome,
     generateMap: generateMap,
     moveWithCollision: moveWithCollision
   };

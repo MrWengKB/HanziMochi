@@ -96,6 +96,7 @@
         facingY: state.player.facingY || 0
       },
       map: {
+        biomeId: map.biomeId || 'meadow',
         cols: map.cols,
         rows: map.rows,
         tileSize: map.tileSize,
@@ -257,6 +258,7 @@
         squash: 0
       },
       map: {
+        biomeId: snapshot.map.biomeId || 'meadow',
         cols: snapshot.map.cols,
         rows: snapshot.map.rows,
         tileSize: snapshot.map.tileSize,
