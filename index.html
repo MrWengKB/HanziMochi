@@ -284,11 +284,11 @@
           </ul>
         </div>
         <div class="help-block">
-          <h3>✨ 新同伴加入联动奖励</h3>
+          <h3>✨ 新同伴加入联动奖励（多位匹配按倍数叠加！）</h3>
           <ul>
-            <li><strong>合体组字</strong>：与队伍已有字凑成新字（如 <code>日 + 月 = 明</code>），立刻诞生新同伴，<strong>不占名额</strong>！</li>
-            <li><strong>组成词语</strong>：与队伍已有字组成二字词（如 <code>明 + 天 = 明天</code>），成长值 <code>+2</code>！</li>
-            <li><strong>拼音匹配</strong>：不论声调，与队伍已有字<strong>同声母</strong>或<strong>同韵母</strong>，各奖励成长值 <code>+0.5</code>！</li>
+            <li><strong>合体组字</strong>：与队伍已有字凑成新字（如 <code>口、耳 + 门 = 问、闻</code>），每凑成 1 个就免费诞生 1 位新同伴（不占名额），且新同伴也会继续触发联动！</li>
+            <li><strong>组成词语</strong>：与队伍已有字组成二字词，每组成 1 个词语奖励成长值 <code>+2</code>（N 个词即 <code>2×N</code>）！</li>
+            <li><strong>拼音匹配</strong>：不论声调，每与 1 位已有成员<strong>同声母</strong>或<strong>同韵母</strong>各奖 <code>+0.5</code>（如 <code>闻 &amp; 问</code> 同声又同韵得 <code>0.5×2 = +1.0</code>，多位匹配按倍数累加）！</li>
           </ul>
         </div>
         <div class="help-block">
@@ -305,6 +305,7 @@
 
   <!-- Scripts loaded in dependency order (works on both HTTP servers and direct file://) -->
   <script src="js/pinyin.js"></script>
+  <script src="js/words.js"></script>
   <script src="js/data.js"></script>
   <script src="js/gameState.js"></script>
   <script src="js/storage.js"></script>

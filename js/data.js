@@ -376,7 +376,13 @@
       }
     }
 
-    // Add supplemental indisputable 2-char words
+    // Add supplemental curated 2-char word bank (from js/words.js + built-in fallback EXTRA_WORDS)
+    if (typeof HM.EXTRA_WORDS_PACKED === 'string' && HM.EXTRA_WORDS_PACKED.length >= 2) {
+      const packed = HM.EXTRA_WORDS_PACKED;
+      for (let i = 0; i + 1 < packed.length; i += 2) {
+        wordSet.add(packed.slice(i, i + 2));
+      }
+    }
     EXTRA_WORDS.forEach(function (w) {
       if (w.length === 2) {
         wordSet.add(w);

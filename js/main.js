@@ -234,8 +234,8 @@
     toast.textContent = text;
     el.toastContainer.appendChild(toast);
 
-    // Keep at most 4 toasts stacked neatly
-    while (el.toastContainer.children.length > 4) {
+    // Keep at most 6 toasts stacked neatly so big multi-combo chains remain visible
+    while (el.toastContainer.children.length > 6) {
       el.toastContainer.removeChild(el.toastContainer.firstChild);
     }
 
@@ -419,14 +419,14 @@
         floatOffset += 24;
       } else if (ev.type === 'word') {
         playedWord = true;
-        showToast(ev.text, 'word', 3400);
+        showToast(ev.text, 'word', 3600);
         renderer.spawnBurst(gameState.player.x, gameState.player.y, ['#62D478', '#B8F2C0', '#FFF9DB'], 16);
-        renderer.spawnFloatText(gameState.player.x, gameState.player.y - 34 - floatOffset, ev.word + ' +2', '#B7F7C4', 1.1);
+        renderer.spawnFloatText(gameState.player.x, gameState.player.y - 34 - floatOffset, ev.word + ' +' + ev.bonus, '#B7F7C4', 1.1);
         floatOffset += 22;
       } else if (ev.type === 'initial' || ev.type === 'final') {
         playedPinyin = true;
-        showToast(ev.text, ev.type, 3000);
-        renderer.spawnFloatText(gameState.player.x, gameState.player.y - 34 - floatOffset, '+0.5', '#CBE7FF', 1.0);
+        showToast(ev.text, ev.type, 3400);
+        renderer.spawnFloatText(gameState.player.x, gameState.player.y - 34 - floatOffset, '+' + ev.bonus.toFixed(1), '#CBE7FF', 1.0);
         floatOffset += 20;
       } else if (ev.type === 'levelup') {
         showToast(ev.text, 'levelup', 3200);

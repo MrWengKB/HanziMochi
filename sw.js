@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hanzimochi-v6';
+const CACHE_NAME = 'hanzimochi-v7';
 
 const PRECACHE_ASSETS = [
   './',
@@ -8,6 +8,7 @@ const PRECACHE_ASSETS = [
   './favicon.svg',
   './css/style.css',
   './js/pinyin.js',
+  './js/words.js',
   './js/data.js',
   './js/gameState.js',
   './js/storage.js',

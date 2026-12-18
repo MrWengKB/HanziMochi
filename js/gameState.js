@@ -161,10 +161,15 @@
   }
 
   /**
-   * Recruit a wild HanziMochi companion and resolve all synergy bonuses:
-   * 1. Composition (组字): spawns new bonus companion without consuming slot/growth
-   * 2. Word formation (组词): +2 growth per unique newly formed word
-   * 3. Pinyin matching (同声母 +0.5 max once, 同韵母 +0.5 max once)
+   * Recruit a wild HanziMochi companion and resolve all synergy bonuses with
+   * full multi-member multipliers AND cascading checks for newly composed companions:
+   * 1. Composition (组字): EVERY matching existing member spawns its composed companion
+   *    (e.g. 口 + 耳 with 门 -> spawns both 问 and 闻), and each newly born companion
+   *    joins the queue so it also triggers words / pinyin / further compositions!
+   * 2. Word formation (组词): EVERY unique newly formed 2-char word awards +2 (N matches = 2×N).
+   * 3. Pinyin matching: EVERY existing member sharing an initial awards +0.5 (N matches = 0.5×N),
+   *    and EVERY existing member sharing a final awards +0.5 (M matches = 0.5×M).
+   *    Matching both initial & final with the same member (e.g. 闻 & 问) awards 0.5×2 = +1.0!
    */
   function recruitWild(state, wild) {
     if (!wild || wild.recruited) {
@@ -183,10 +188,9 @@
     state.recruitedCount += 1;
 
     const entry = wild.entry;
-    const existingMembers = state.team.slice();
     const oldLevel = getLevel(state.growth);
 
-    const newMember = {
+    const firstMember = {
       char: entry.char,
       pinyin: entry.pinyin,
       displayPinyin: entry.displayPinyin,
@@ -195,132 +199,184 @@
       origin: 'recruit',
       joinedAt: Date.now()
     };
-    state.team.push(newMember);
 
     const events = [
       {
         type: 'recruit',
-        char: newMember.char,
-        pinyin: newMember.displayPinyin,
+        char: firstMember.char,
+        pinyin: firstMember.displayPinyin,
         x: wild.x,
         y: wild.y,
-        text: '结伴成功：「' + newMember.char + '」加入队伍！'
+        text: '结伴成功：「' + firstMember.char + '」加入队伍！'
       }
     ];
 
     const teamCharSet = new Set(state.team.map(function (m) { return m.char; }));
+    teamCharSet.add(firstMember.char);
 
-    // 1. Composition (组字 / 合体) check against every existing member
-    for (let i = 0; i < existingMembers.length; i++) {
-      const existing = existingMembers[i];
-      const composedChar = HM.Data.findComposition(newMember.char, existing.char);
-      if (!composedChar) continue;
+    const joinQueue = [firstMember];
+    let safetyLimit = 0;
 
-      const pairKey = newMember.char < existing.char
-        ? newMember.char + '|' + existing.char
-        : existing.char + '|' + newMember.char;
+    while (joinQueue.length > 0 && safetyLimit < 24) {
+      safetyLimit++;
+      const incoming = joinQueue.shift();
+      const existingMembers = state.team.slice();
+      state.team.push(incoming);
 
-      if (state.triggeredCompositions.has(pairKey)) continue;
-      if (teamCharSet.has(composedChar)) continue;
+      // 1. Composition (组字 / 合体): check against EVERY existing member
+      for (let i = 0; i < existingMembers.length; i++) {
+        const existing = existingMembers[i];
+        const composedChar = HM.Data.findComposition(incoming.char, existing.char);
+        if (!composedChar) continue;
 
-      state.triggeredCompositions.add(pairKey);
-      teamCharSet.add(composedChar);
+        const pairKey = incoming.char < existing.char
+          ? incoming.char + '|' + existing.char
+          : existing.char + '|' + incoming.char;
 
-      const composedEntry = state.dataset.charMap.get(composedChar) || {
-        char: composedChar,
-        pinyin: '',
-        displayPinyin: '',
-        initials: [],
-        finals: []
-      };
+        if (state.triggeredCompositions.has(pairKey)) continue;
+        if (teamCharSet.has(composedChar)) continue;
 
-      const bornMember = {
-        char: composedEntry.char,
-        pinyin: composedEntry.pinyin,
-        displayPinyin: composedEntry.displayPinyin,
-        initials: composedEntry.initials.slice(),
-        finals: composedEntry.finals.slice(),
-        origin: 'compose',
-        formula: existing.char + ' + ' + newMember.char + ' = ' + composedChar,
-        joinedAt: Date.now()
-      };
-      state.team.push(bornMember);
+        state.triggeredCompositions.add(pairKey);
+        teamCharSet.add(composedChar);
 
-      const formulaText = existing.char + ' + ' + newMember.char + ' = ' + composedChar;
-      state.stats.compositions.push(formulaText);
-      const ev = {
-        type: 'compose',
-        formula: formulaText,
-        bornChar: composedChar,
-        text: '✨ 合体组字：' + formulaText + '！新同伴加入！'
-      };
-      events.push(ev);
-      state.stageLog.unshift(ev);
-    }
+        const composedEntry = state.dataset.charMap.get(composedChar) || {
+          char: composedChar,
+          pinyin: '',
+          displayPinyin: '',
+          initials: [],
+          finals: []
+        };
 
-    // 2. Word formation (组词) check against every existing member
-    for (let i = 0; i < existingMembers.length; i++) {
-      const existing = existingMembers[i];
-      const words = HM.Data.findFormedWords(state.dataset, newMember.char, existing.char);
-      for (let wIdx = 0; wIdx < words.length; wIdx++) {
-        const word = words[wIdx];
-        if (state.triggeredWords.has(word)) continue;
-        state.triggeredWords.add(word);
+        const formulaText = existing.char + ' + ' + incoming.char + ' = ' + composedChar;
+        const bornMember = {
+          char: composedEntry.char,
+          pinyin: composedEntry.pinyin,
+          displayPinyin: composedEntry.displayPinyin,
+          initials: composedEntry.initials.slice(),
+          finals: composedEntry.finals.slice(),
+          origin: 'compose',
+          formula: formulaText,
+          joinedAt: Date.now()
+        };
+        joinQueue.push(bornMember);
 
-        state.growth = round1(state.growth + HM.Data.CONFIG.WORD_BONUS);
-        state.stats.words.push(word);
+        state.stats.compositions.push(formulaText);
         const ev = {
+          type: 'compose',
+          formula: formulaText,
+          bornChar: composedChar,
+          text: '✨ 合体组字：' + formulaText + '！新同伴加入！'
+        };
+        events.push(ev);
+        state.stageLog.unshift(ev);
+      }
+
+      // 2. Word formation (组词): EVERY unique word formed with any existing member (+2 each)
+      const formedThisStep = [];
+      for (let i = 0; i < existingMembers.length; i++) {
+        const existing = existingMembers[i];
+        const words = HM.Data.findFormedWords(state.dataset, incoming.char, existing.char);
+        for (let wIdx = 0; wIdx < words.length; wIdx++) {
+          const word = words[wIdx];
+          if (state.triggeredWords.has(word)) continue;
+          state.triggeredWords.add(word);
+          formedThisStep.push(word);
+          state.stats.words.push(word);
+        }
+      }
+      if (formedThisStep.length > 0) {
+        const wordBonus = round1(formedThisStep.length * HM.Data.CONFIG.WORD_BONUS);
+        state.growth = round1(state.growth + wordBonus);
+        const wordListStr = formedThisStep.map(function (w) { return '「' + w + '」'; }).join('');
+        const wordEv = {
           type: 'word',
-          word: word,
-          bonus: HM.Data.CONFIG.WORD_BONUS,
-          text: '📝 组成词语：「' + word + '」！成长值 +' + HM.Data.CONFIG.WORD_BONUS
+          words: formedThisStep,
+          word: formedThisStep.join('、'),
+          count: formedThisStep.length,
+          bonus: wordBonus,
+          text: formedThisStep.length === 1
+            ? ('📝 组成词语：' + wordListStr + '！成长值 +' + wordBonus)
+            : ('📝 组成 ' + formedThisStep.length + ' 个词语：' + wordListStr + '！成长值 +' + wordBonus + '（2×' + formedThisStep.length + '）')
         };
-        events.push(ev);
-        state.stageLog.unshift(ev);
+        events.push(wordEv);
+        state.stageLog.unshift(wordEv);
       }
-    }
 
-    // 3. Pinyin matching: same initial (+0.5, max once per recruit)
-    for (let i = 0; i < existingMembers.length; i++) {
-      const existing = existingMembers[i];
-      const sharedIni = HM.Pinyin.findSharedInitial(newMember, existing);
-      if (sharedIni) {
-        state.growth = round1(state.growth + HM.Data.CONFIG.INITIAL_BONUS);
+      // 3. Pinyin matching: same initial (+0.5 per matching member) & same final (+0.5 per matching member)
+      const iniMatches = [];
+      const finMatches = [];
+      for (let i = 0; i < existingMembers.length; i++) {
+        const existing = existingMembers[i];
+        const sharedIni = HM.Pinyin.findSharedInitial(incoming, existing);
+        if (sharedIni) {
+          iniMatches.push({ partner: existing.char, val: sharedIni });
+        }
+        const sharedFin = HM.Pinyin.findSharedFinal(incoming, existing);
+        if (sharedFin) {
+          finMatches.push({ partner: existing.char, val: sharedFin });
+        }
+      }
+
+      // Check if same-initial and same-final match the exact same single partner (e.g. 闻 & 问 -> 0.5×2)
+      if (
+        iniMatches.length === 1 &&
+        finMatches.length === 1 &&
+        iniMatches[0].partner === finMatches[0].partner
+      ) {
+        const bothBonus = round1(HM.Data.CONFIG.INITIAL_BONUS + HM.Data.CONFIG.FINAL_BONUS);
+        state.growth = round1(state.growth + bothBonus);
         state.stats.initialMatches += 1;
-        const ev = {
-          type: 'initial',
-          initial: sharedIni,
-          partner: existing.char,
-          bonus: HM.Data.CONFIG.INITIAL_BONUS,
-          text: '🎵 声母相同（' + sharedIni + '）：' + newMember.char + ' & ' + existing.char + '！成长值 +0.5'
-        };
-        events.push(ev);
-        state.stageLog.unshift(ev);
-        break;
-      }
-    }
-
-    // 4. Pinyin matching: same final (+0.5, max once per recruit)
-    for (let i = 0; i < existingMembers.length; i++) {
-      const existing = existingMembers[i];
-      const sharedFin = HM.Pinyin.findSharedFinal(newMember, existing);
-      if (sharedFin) {
-        state.growth = round1(state.growth + HM.Data.CONFIG.FINAL_BONUS);
         state.stats.finalMatches += 1;
-        const ev = {
-          type: 'final',
-          final: sharedFin,
-          partner: existing.char,
-          bonus: HM.Data.CONFIG.FINAL_BONUS,
-          text: '🎶 韵母相同（' + sharedFin + '）：' + newMember.char + ' & ' + existing.char + '！成长值 +0.5'
+        const bothEv = {
+          type: 'initial',
+          bonus: bothBonus,
+          text: '🎵 同声又同韵（' + iniMatches[0].val + ' / ' + finMatches[0].val + '）：' +
+            incoming.char + ' & ' + iniMatches[0].partner + '！成长值 +' + bothBonus.toFixed(1) + '（0.5×2）'
         };
-        events.push(ev);
-        state.stageLog.unshift(ev);
-        break;
+        events.push(bothEv);
+        state.stageLog.unshift(bothEv);
+      } else {
+        if (iniMatches.length > 0) {
+          const iniBonus = round1(iniMatches.length * HM.Data.CONFIG.INITIAL_BONUS);
+          state.growth = round1(state.growth + iniBonus);
+          state.stats.initialMatches += iniMatches.length;
+          const partners = iniMatches.map(function (m) { return m.partner; }).join('、');
+          const uniqInis = Array.from(new Set(iniMatches.map(function (m) { return m.val; }))).join('/');
+          const iniEv = {
+            type: 'initial',
+            initial: uniqInis,
+            count: iniMatches.length,
+            bonus: iniBonus,
+            text: iniMatches.length === 1
+              ? ('🎵 声母相同（' + uniqInis + '）：' + incoming.char + ' & ' + partners + '！成长值 +0.5')
+              : ('🎵 声母相同（' + uniqInis + '）×' + iniMatches.length + '：' + incoming.char + ' & ' + partners + '！成长值 +' + iniBonus.toFixed(1) + '（0.5×' + iniMatches.length + '）')
+          };
+          events.push(iniEv);
+          state.stageLog.unshift(iniEv);
+        }
+
+        if (finMatches.length > 0) {
+          const finBonus = round1(finMatches.length * HM.Data.CONFIG.FINAL_BONUS);
+          state.growth = round1(state.growth + finBonus);
+          state.stats.finalMatches += finMatches.length;
+          const partners = finMatches.map(function (m) { return m.partner; }).join('、');
+          const uniqFins = Array.from(new Set(finMatches.map(function (m) { return m.val; }))).join('/');
+          const finEv = {
+            type: 'final',
+            final: uniqFins,
+            count: finMatches.length,
+            bonus: finBonus,
+            text: finMatches.length === 1
+              ? ('🎶 韵母相同（' + uniqFins + '）：' + incoming.char + ' & ' + partners + '！成长值 +0.5')
+              : ('🎶 韵母相同（' + uniqFins + '）×' + finMatches.length + '：' + incoming.char + ' & ' + partners + '！成长值 +' + finBonus.toFixed(1) + '（0.5×' + finMatches.length + '）')
+          };
+          events.push(finEv);
+          state.stageLog.unshift(finEv);
+        }
       }
     }
 
-    // Check level up from synergy growth gains
+    // Check level up from total synergy growth gains
     const newLevel = getLevel(state.growth);
     if (newLevel > oldLevel) {
       const lvEv = {
