@@ -181,6 +181,12 @@
       : (lessons[lessons.length - 1] || '');
 
     const effectivePool = HM.Data.getEffectivePool(dataset, grade, lesson);
+    let maxLessonIndex = 0;
+    for (let i = 0; i < effectivePool.length; i++) {
+      if (effectivePool[i].lessonIndex > maxLessonIndex) {
+        maxLessonIndex = effectivePool[i].lessonIndex;
+      }
+    }
 
     const team = snapshot.team.map(function (m) {
       const dsEntry = dataset.charMap.get(m.char);
@@ -232,6 +238,7 @@
     const state = {
       dataset: dataset,
       effectivePool: effectivePool,
+      maxLessonIndex: maxLessonIndex,
       stageLevel: snapshot.stageLevel || 1,
       requiredTeamSize: snapshot.requiredTeamSize || HM.GameState.getRequiredTeamSize(snapshot.stageLevel || 1),
       growth: HM.GameState.round1(snapshot.growth || 0),

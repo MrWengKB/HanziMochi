@@ -83,9 +83,17 @@
       joinedAt: Date.now()
     };
 
+    let maxLessonIndex = 0;
+    for (let i = 0; i < effectivePool.length; i++) {
+      if (effectivePool[i].lessonIndex > maxLessonIndex) {
+        maxLessonIndex = effectivePool[i].lessonIndex;
+      }
+    }
+
     return {
       dataset: dataset,
       effectivePool: effectivePool,
+      maxLessonIndex: maxLessonIndex,
       stageLevel: stageLevel,
       requiredTeamSize: getRequiredTeamSize(stageLevel),
       growth: 0.0,
@@ -239,17 +247,17 @@
           if (state.triggeredCompositions.has(ruleKey)) continue;
           if (teamCharSet.has(composedChar)) continue;
 
+          // Target composed character may be beyond the selected grade/lesson scope,
+          // as long as it exists in the full hanzilist.csv dataset.
+          const composedEntry = state.dataset.charMap.get(composedChar);
+          if (!composedEntry) continue;
+
           state.triggeredCompositions.add(ruleKey);
           teamCharSet.add(composedChar);
 
-          const composedEntry = state.dataset.charMap.get(composedChar) || {
-            char: composedChar,
-            pinyin: '',
-            displayPinyin: '',
-            initials: [],
-            finals: []
-          };
-
+          const isBeyondScope = typeof state.maxLessonIndex === 'number' &&
+            typeof composedEntry.lessonIndex === 'number' &&
+            composedEntry.lessonIndex > state.maxLessonIndex;
           const formulaText = existing.char + ' + ' + incoming.char + ' = ' + composedChar;
           const bornMember = {
             char: composedEntry.char,
@@ -258,7 +266,7 @@
             initials: composedEntry.initials.slice(),
             finals: composedEntry.finals.slice(),
             origin: 'compose',
-            formula: formulaText,
+            formula: formulaText + (isBeyondScope ? ('（超纲解锁·' + composedEntry.grade + '）') : ''),
             joinedAt: Date.now()
           };
           joinQueue.push(bornMember);
@@ -268,7 +276,10 @@
             type: 'compose',
             formula: formulaText,
             bornChar: composedChar,
-            text: '✨ 合体组字：' + formulaText + '！新同伴加入！'
+            beyondScope: isBeyondScope,
+            text: isBeyondScope
+              ? ('✨ 合体组字：' + formulaText + '（解锁' + composedEntry.grade + '新字）！新同伴加入！')
+              : ('✨ 合体组字：' + formulaText + '！新同伴加入！')
           };
           events.push(ev);
           state.stageLog.unshift(ev);
