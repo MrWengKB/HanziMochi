@@ -41,8 +41,10 @@
 | **手机截图 3（沙滩防误触预览）** | `play-store/screenshots/3-beach-preview.png` | `1080 × 1920` PNG（9:16 竖屏） | 已就绪 |
 | **手机截图 4（樱花丘陵合体组字）** | `play-store/screenshots/4-sakura-synergy.png` | `1080 × 1920` PNG（9:16 竖屏） | 已就绪 |
 | **手机截图 5（雪原通关结算）** | `play-store/screenshots/5-snow-clear.png` | `1080 × 1920` PNG（9:16 竖屏） | 已就绪 |
+| **7 英寸平板截图（5 张）** | `play-store/screenshots/tablet-7/1-start.png` 至 `5-snow-clear.png` | `1920 × 1200` PNG（16:10 横屏，短边 ≥ 1080） | 已就绪 |
+| **10 英寸平板截图（5 张）** | `play-store/screenshots/tablet-10/1-start.png` 至 `5-snow-clear.png` | `2560 × 1600` PNG（16:10 横屏，短边 ≥ 1080） | 已就绪 |
 
-> **平板截图提示**：Play Console 的 7 英寸与 10 英寸平板截图为可选项；如需同时在平板商店展示，可直接复用上述 5 张高清截图（Play 允许 9:16 竖屏截图，或用平板横屏另行截取）。
+> 7 英寸与 10 英寸平板截图均采用横屏 16:10 高清 Retina 规格，包含选课开始页、秘境森林探索、暖阳沙滩防误触预览、樱花丘陵合体组字与极光雪原通关结算 5 个完整场景，完全符合 Google Play 平板精选展示要求。
 
 ---
 
