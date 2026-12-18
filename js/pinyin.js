@@ -108,8 +108,9 @@
   }
 
   // Equivalent rhyme groups:
-  // - Abbreviated finals: iu (= iou) ~ ou, ui (= uei) ~ ei, un (= uen) ~ en
-  // - Medial-shared compound/nasal finals: ai/uai, ao/iao, an/ian/uan/üan, ang/iang/uang, ong/iong
+  // - iu (= iou) ~ ou, ui (= uei) ~ ei, un (= uen) ~ en: 虽然韵母表里有 iu/ui/un，但本质是 iou/uei/uen 的缩写，故与 ou/ei/en 同韵。
+  // - ai/uai, ao/iao, an/ian/uan/üan, ang/iang/uang, ong/iong: 带介音的复合/鼻韵母，按韵腹韵尾同韵。
+  // - uo、ie、üe(yue) 在小学韵母表中作为独立韵母教学，故单独计算，不与其他韵母合并。
   const FINAL_RHYME_GROUP = {
     'iu': 'ou', 'ou': 'ou',
     'ui': 'ei', 'ei': 'ei',
