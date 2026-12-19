@@ -31,10 +31,16 @@
   }
 
   /**
-   * Save user's last selected grade & lesson.
+   * Save user's last selected lesson range [startGrade/startLesson .. endGrade/endLesson].
    */
-  function savePrefs(grade, lesson) {
-    safeSetItem(PREFS_KEY, JSON.stringify({ grade: grade, lesson: lesson }));
+  function savePrefs(range) {
+    if (!range) return;
+    safeSetItem(PREFS_KEY, JSON.stringify({
+      startGrade: range.startGrade,
+      startLesson: range.startLesson,
+      endGrade: range.endGrade,
+      endLesson: range.endLesson
+    }));
   }
 
   function loadPrefs() {
@@ -42,17 +48,26 @@
     if (!raw) return null;
     try {
       const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed.grade === 'string' && typeof parsed.lesson === 'string') {
+      if (parsed && typeof parsed.startGrade === 'string' && typeof parsed.endGrade === 'string') {
         return parsed;
+      }
+      // Migrate legacy { grade, lesson } prefs gracefully
+      if (parsed && typeof parsed.grade === 'string' && typeof parsed.lesson === 'string') {
+        return {
+          startGrade: '一年级',
+          startLesson: '第一课',
+          endGrade: parsed.grade,
+          endLesson: parsed.lesson
+        };
       }
     } catch (_) {}
     return null;
   }
 
   /**
-   * Serialize current gameState + curriculum selection into compact JSON-safe snapshot.
+   * Serialize current gameState + curriculum range into compact JSON-safe snapshot.
    */
-  function serializeState(state, grade, lesson) {
+  function serializeState(state, range) {
     if (!state || !state.map) return null;
     const map = state.map;
 
@@ -60,10 +75,13 @@
       version: SAVE_VERSION,
       savedAt: Date.now(),
       curriculum: {
-        grade: grade,
-        lesson: lesson
+        startGrade: range.startGrade,
+        startLesson: range.startLesson,
+        endGrade: range.endGrade,
+        endLesson: range.endLesson
       },
       stageLevel: state.stageLevel,
+      maxStage: state.maxStage || HM.GameState.getMaxStage(state.effectivePool.length),
       requiredTeamSize: state.requiredTeamSize,
       growth: HM.GameState.round1(state.growth),
       recruitedCount: state.recruitedCount,
@@ -144,8 +162,8 @@
   /**
    * Persist current game state to localStorage.
    */
-  function saveProgress(state, grade, lesson) {
-    const payload = serializeState(state, grade, lesson);
+  function saveProgress(state, range) {
+    const payload = serializeState(state, range);
     if (!payload) return false;
     return safeSetItem(SAVE_KEY, JSON.stringify(payload));
   }
@@ -174,18 +192,34 @@
   function restoreGameState(snapshot, dataset) {
     if (!snapshot || !dataset) return null;
 
-    const grade = (snapshot.curriculum && snapshot.curriculum.grade) || dataset.grades[0] || '一年级';
-    const lessons = dataset.lessonsByGrade[grade] || [];
-    const lesson = (snapshot.curriculum && snapshot.curriculum.lesson && lessons.indexOf(snapshot.curriculum.lesson) !== -1)
-      ? snapshot.curriculum.lesson
-      : (lessons[lessons.length - 1] || '');
+    const firstGrade = dataset.grades[0] || '一年级';
+    const firstLesson = (dataset.lessonsByGrade[firstGrade] && dataset.lessonsByGrade[firstGrade][0]) || '第一课';
+    const cur = snapshot.curriculum || {};
 
-    const effectivePool = HM.Data.getEffectivePool(dataset, grade, lesson);
-    let maxLessonIndex = 0;
+    let startGrade = cur.startGrade || firstGrade;
+    if (dataset.grades.indexOf(startGrade) === -1) startGrade = firstGrade;
+    const startLessons = dataset.lessonsByGrade[startGrade] || [];
+    let startLesson = (cur.startLesson && startLessons.indexOf(cur.startLesson) !== -1)
+      ? cur.startLesson
+      : (startLessons[0] || firstLesson);
+
+    let endGrade = cur.endGrade || cur.grade || startGrade;
+    if (dataset.grades.indexOf(endGrade) === -1) endGrade = startGrade;
+    const endLessons = dataset.lessonsByGrade[endGrade] || [];
+    const rawEndLesson = cur.endLesson || cur.lesson;
+    let endLesson = (rawEndLesson && endLessons.indexOf(rawEndLesson) !== -1)
+      ? rawEndLesson
+      : (endLessons[endLessons.length - 1] || startLesson);
+
+    if (HM.Data.getLessonIndex(dataset, startGrade, startLesson) > HM.Data.getLessonIndex(dataset, endGrade, endLesson)) {
+      endGrade = startGrade;
+      endLesson = startLesson;
+    }
+
+    const effectivePool = HM.Data.getEffectivePoolRange(dataset, startGrade, startLesson, endGrade, endLesson);
+    const effectiveCharSet = new Set();
     for (let i = 0; i < effectivePool.length; i++) {
-      if (effectivePool[i].lessonIndex > maxLessonIndex) {
-        maxLessonIndex = effectivePool[i].lessonIndex;
-      }
+      effectiveCharSet.add(effectivePool[i].char);
     }
 
     const team = snapshot.team.map(function (m) {
@@ -238,8 +272,9 @@
     const state = {
       dataset: dataset,
       effectivePool: effectivePool,
-      maxLessonIndex: maxLessonIndex,
+      effectiveCharSet: effectiveCharSet,
       stageLevel: snapshot.stageLevel || 1,
+      maxStage: HM.GameState.getMaxStage(effectivePool.length),
       requiredTeamSize: snapshot.requiredTeamSize || HM.GameState.getRequiredTeamSize(snapshot.stageLevel || 1),
       growth: HM.GameState.round1(snapshot.growth || 0),
       recruitedCount: snapshot.recruitedCount || 0,
@@ -286,8 +321,12 @@
 
     return {
       state: state,
-      grade: grade,
-      lesson: lesson,
+      range: {
+        startGrade: startGrade,
+        startLesson: startLesson,
+        endGrade: endGrade,
+        endLesson: endLesson
+      },
       effectivePool: effectivePool
     };
   }

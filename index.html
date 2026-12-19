@@ -40,20 +40,22 @@
       </div>
 
       <p class="intro-desc">
-        化身独体字圆圆，吃蘑菇成长，仔细观察底部队伍里的汉字，通过<strong>合体组字</strong>、<strong>组词</strong>与<strong>同声母/同韵母</strong>巧选同伴，壮大队伍冲向森林出口！
+        化身字圆圆，吃蘑菇成长，仔细观察底部队伍里的汉字，通过<strong>合体组字</strong>、<strong>组词</strong>与<strong>同声母/同韵母</strong>巧选同伴，壮大队伍冲向出口！
       </p>
 
       <section class="curriculum-panel" aria-label="选课范围设置">
-        <div class="panel-title">📚 选择识字范围（含所选课次及之前所有汉字）</div>
-        <div class="select-row">
-          <label class="select-field">
-            <span>年级</span>
-            <select id="grade-select"></select>
-          </label>
-          <label class="select-field">
-            <span>课次</span>
-            <select id="lesson-select"></select>
-          </label>
+        <div class="panel-title">📚 选择识字范围（从某课到某课）</div>
+        <div class="range-rows">
+          <div class="range-row">
+            <span class="range-tag">从</span>
+            <select id="start-grade-select" aria-label="起始年级"></select>
+            <select id="start-lesson-select" aria-label="起始课次"></select>
+          </div>
+          <div class="range-row">
+            <span class="range-tag">到</span>
+            <select id="end-grade-select" aria-label="结束年级"></select>
+            <select id="end-lesson-select" aria-label="结束课次"></select>
+          </div>
         </div>
         <div id="scope-summary" class="scope-summary">正在加载字库...</div>
       </section>
@@ -77,7 +79,7 @@
           <span class="rule-icon">📝</span>
           <div>
             <strong>组词与拼音</strong>
-            <span>二字词 +2 · 同声母/同韵母各 +0.5</span>
+            <span>二字词 +1 · 同声母/同韵母各 +0.5</span>
           </div>
         </div>
       </div>
@@ -214,10 +216,10 @@
     </footer>
   </div>
 
-  <!-- Stage Clear Modal -->
+  <!-- Stage Clear / Grand Victory Modal -->
   <div id="clear-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="clear-title">
-    <div class="modal-card clear-card">
-      <div class="clear-ribbon">🎉 闯关成功！</div>
+    <div id="clear-card" class="modal-card clear-card">
+      <div id="clear-ribbon" class="clear-ribbon">🎉 闯关成功！</div>
       <h2 id="clear-title">第 1 关通关</h2>
       <p id="clear-subtitle" class="modal-subtitle"></p>
 
@@ -252,9 +254,10 @@
 
       <div class="modal-actions">
         <button id="btn-next-stage" class="btn-primary">进入第 2 关 →</button>
-        <div class="modal-secondary-row">
+        <button id="btn-victory-home" class="btn-primary hidden">🏠 返回主页</button>
+        <div id="clear-secondary-row" class="modal-secondary-row">
           <button id="btn-replay-stage" class="btn-secondary">重玩本关</button>
-          <button id="btn-clear-menu" class="btn-secondary">更换课次</button>
+          <button id="btn-clear-menu" class="btn-secondary">返回主页</button>
         </div>
       </div>
     </div>
@@ -287,16 +290,17 @@
           <h3>✨ 新同伴加入联动奖励（多位匹配按倍数叠加！）</h3>
           <ul>
             <li><strong>合体组字</strong>：与队伍已有字凑成新字（如 <code>口、耳 + 门 = 问、闻</code>），每凑成 1 个就免费诞生 1 位新同伴（不占名额），且新同伴也会继续触发联动！</li>
-            <li><strong>组成词语</strong>：与队伍已有字组成二字词，每组成 1 个词语奖励成长值 <code>+2</code>（N 个词即 <code>2×N</code>）！</li>
+            <li><strong>组成词语</strong>：与队伍已有字组成二字词，每组成 1 个词语奖励成长值 <code>+1</code>（N 个词即 <code>1×N</code>）！</li>
             <li><strong>超纲组字规则</strong>：地图上遇到的野生字来自当前所选年级课次，但<strong>合体诞生的新字不限于当次所选字库</strong>，只要在总字库（<code>hanzilist.csv</code>）中即可触发（还能提前解锁高年级新字！）。</li>
             <li><strong>拼音匹配</strong>：不论声调，每与 1 位已有成员<strong>同声母</strong>或<strong>同韵母</strong>各奖 <code>+0.5</code>（如 <code>闻 &amp; 问</code> 同声又同韵得 <code>0.5×2 = +1.0</code>，多位匹配按倍数累加）！</li>
             <li><strong>同韵说明</strong>：<code>iu/ui/un</code> 虽然在韵母表里，但其实是 <code>iou/uei/uen</code> 的缩写，因此分别与 <code>ou/ei/en</code> 同韵；带介音的 <code>ai/uai</code>、<code>ao/iao</code>、<code>an/ian/uan/üan</code>、<code>ang/iang/uang</code>、<code>ong/iong</code> 也各自同韵。而 <code>uo</code>、<code>ie</code>、<code>üe(yue)</code> 在韵母表里作为单独韵母，各自独立计算。</li>
           </ul>
         </div>
         <div class="help-block">
-          <h3>🚪 通关条件</h3>
+          <h3>🚪 关卡与通关条件</h3>
           <ul>
-            <li>满足 <code>队伍总人数 - 3 ≥ 当前关卡</code>（第 1 关需 4 人，第 2 关需 5 人……）后前往地图出口即可过关！</li>
+            <li>满足 <code>队伍总人数 - 3 ≥ 当前关卡</code>（第 1 关需 4 人，第 2 关需 5 人……）后前往地图出口即可过关；最高 <code>20</code> 关（若所选字库字数不足 N 关目标，则上限为 <code>N - 1</code> 关）。</li>
+            <li>所选字库内任意字都可能成为初始字圆圆；地图上野生独体字数量受限（<code>⌈关卡 / 5⌉</code>），更考验灵活运用非独体字组词与拼音匹配！</li>
             <li>队伍超过 1 人后，地图上主角显示为<strong>队伍总人数</strong>，底部成员板实时展示全部成员汉字。</li>
           </ul>
         </div>

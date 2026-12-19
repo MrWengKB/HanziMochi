@@ -4,9 +4,10 @@
   const HM = (global.HM = global.HM || {});
 
   const CONFIG = {
+    MAX_STAGE_CAP: 20,
     GROWTH_PER_LEVEL: 10,
     GROWTH_PER_SLOT: 3,
-    WORD_BONUS: 2,
+    WORD_BONUS: 1,
     INITIAL_BONUS: 0.5,
     FINAL_BONUS: 0.5,
     PLAYER_SPEED: 225,
@@ -468,16 +469,33 @@
   }
 
   /**
-   * Get effective character pool up to and including (grade, lesson).
+   * Look up sequential lesson index for (grade, lesson).
+   */
+  function getLessonIndex(dataset, grade, lesson) {
+    const key = grade + '|' + lesson;
+    return dataset.lessonOrderMap.has(key) ? dataset.lessonOrderMap.get(key) : 0;
+  }
+
+  /**
+   * Get effective character pool within inclusive range [startGrade/startLesson .. endGrade/endLesson].
+   */
+  function getEffectivePoolRange(dataset, startGrade, startLesson, endGrade, endLesson) {
+    const startIdx = getLessonIndex(dataset, startGrade, startLesson);
+    const endIdx = getLessonIndex(dataset, endGrade, endLesson);
+    const lo = Math.min(startIdx, endIdx);
+    const hi = Math.max(startIdx, endIdx);
+    return dataset.entries.filter(function (entry) {
+      return entry.lessonIndex >= lo && entry.lessonIndex <= hi;
+    });
+  }
+
+  /**
+   * Legacy cumulative pool helper (from first lesson up to grade/lesson).
    */
   function getEffectivePool(dataset, grade, lesson) {
-    const key = grade + '|' + lesson;
-    const maxIdx = dataset.lessonOrderMap.has(key)
-      ? dataset.lessonOrderMap.get(key)
-      : dataset.entries.length;
-    return dataset.entries.filter(function (entry) {
-      return entry.lessonIndex <= maxIdx;
-    });
+    const firstGrade = dataset.grades[0] || grade;
+    const firstLesson = (dataset.lessonsByGrade[firstGrade] && dataset.lessonsByGrade[firstGrade][0]) || lesson;
+    return getEffectivePoolRange(dataset, firstGrade, firstLesson, grade, lesson);
   }
 
   /**
@@ -519,11 +537,15 @@
       }
     });
 
+    const maxStage = Math.min(CONFIG.MAX_STAGE_CAP, Math.max(0, pool.length - 3));
+
     return {
       totalChars: pool.length,
       singleBodyCount: singleBodyCount,
+      nonSingleBodyCount: pool.length - singleBodyCount,
       wordCount: wordCount,
-      compCount: compCount
+      compCount: compCount,
+      maxStage: maxStage
     };
   }
 
@@ -532,7 +554,9 @@
     COMPOSITION_RULES: COMPOSITION_RULES,
     loadDataset: loadDataset,
     parseCSVText: parseCSVText,
+    getLessonIndex: getLessonIndex,
     getEffectivePool: getEffectivePool,
+    getEffectivePoolRange: getEffectivePoolRange,
     getPoolStats: getPoolStats,
     findComposition: findComposition,
     findCompositions: findCompositions,

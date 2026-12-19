@@ -41,6 +41,21 @@
   }
 
   /**
+   * Maximum stage cap: at most 20, and capped at N - 1 if poolSize < requiredTeamSize(N) (i.e. poolSize - 3).
+   */
+  function getMaxStage(poolSize) {
+    return Math.min(HM.Data.CONFIG.MAX_STAGE_CAP, Math.max(1, poolSize - 3));
+  }
+
+  /**
+   * Max number of wild single-body (独体字) characters on the map for stageLevel:
+   * ceil(stageLevel / 5) -> stages 1-5: 1, 6-10: 2, 11-15: 3, 16-20: 4.
+   */
+  function getWildSingleBodyCap(stageLevel) {
+    return Math.ceil(stageLevel / 5);
+  }
+
+  /**
    * Growth needed to unlock the next recruitment slot.
    */
   function getGrowthToNextSlot(growth) {
@@ -59,13 +74,11 @@
   }
 
   /**
-   * Pick a random single-body (独体字) character from the effective pool.
+   * Pick a random starting character from ANY character in the effective pool.
    */
   function pickStarterCharacter(pool) {
-    const singleBody = pool.filter(function (e) { return e.isSingleBody; });
-    const candidates = singleBody.length > 0 ? singleBody : pool;
-    const idx = Math.floor(Math.random() * candidates.length);
-    return candidates[idx];
+    const idx = Math.floor(Math.random() * pool.length);
+    return pool[idx];
   }
 
   /**
@@ -83,18 +96,17 @@
       joinedAt: Date.now()
     };
 
-    let maxLessonIndex = 0;
+    const effectiveCharSet = new Set();
     for (let i = 0; i < effectivePool.length; i++) {
-      if (effectivePool[i].lessonIndex > maxLessonIndex) {
-        maxLessonIndex = effectivePool[i].lessonIndex;
-      }
+      effectiveCharSet.add(effectivePool[i].char);
     }
 
     return {
       dataset: dataset,
       effectivePool: effectivePool,
-      maxLessonIndex: maxLessonIndex,
+      effectiveCharSet: effectiveCharSet,
       stageLevel: stageLevel,
+      maxStage: getMaxStage(effectivePool.length),
       requiredTeamSize: getRequiredTeamSize(stageLevel),
       growth: 0.0,
       recruitedCount: 0,
@@ -255,9 +267,9 @@
           state.triggeredCompositions.add(ruleKey);
           teamCharSet.add(composedChar);
 
-          const isBeyondScope = typeof state.maxLessonIndex === 'number' &&
-            typeof composedEntry.lessonIndex === 'number' &&
-            composedEntry.lessonIndex > state.maxLessonIndex;
+          const isBeyondScope = state.effectiveCharSet
+            ? !state.effectiveCharSet.has(composedChar)
+            : false;
           const formulaText = existing.char + ' + ' + incoming.char + ' = ' + composedChar;
           const bornMember = {
             char: composedEntry.char,
@@ -286,7 +298,7 @@
         }
       }
 
-      // 2. Word formation (组词): EVERY unique word formed with any existing member (+2 each)
+      // 2. Word formation (组词): EVERY unique word formed with any existing member (+1 each)
       const formedThisStep = [];
       for (let i = 0; i < existingMembers.length; i++) {
         const existing = existingMembers[i];
@@ -300,7 +312,8 @@
         }
       }
       if (formedThisStep.length > 0) {
-        const wordBonus = round1(formedThisStep.length * HM.Data.CONFIG.WORD_BONUS);
+        const unitBonus = HM.Data.CONFIG.WORD_BONUS;
+        const wordBonus = round1(formedThisStep.length * unitBonus);
         state.growth = round1(state.growth + wordBonus);
         const wordListStr = formedThisStep.map(function (w) { return '「' + w + '」'; }).join('');
         const wordEv = {
@@ -311,7 +324,7 @@
           bonus: wordBonus,
           text: formedThisStep.length === 1
             ? ('📝 组成词语：' + wordListStr + '！成长值 +' + wordBonus)
-            : ('📝 组成 ' + formedThisStep.length + ' 个词语：' + wordListStr + '！成长值 +' + wordBonus + '（2×' + formedThisStep.length + '）')
+            : ('📝 组成 ' + formedThisStep.length + ' 个词语：' + wordListStr + '！成长值 +' + wordBonus + '（' + unitBonus + '×' + formedThisStep.length + '）')
         };
         events.push(wordEv);
         state.stageLog.unshift(wordEv);
@@ -467,6 +480,8 @@
     getMushroomYield: getMushroomYield,
     getMaxRecruitSlots: getMaxRecruitSlots,
     getRequiredTeamSize: getRequiredTeamSize,
+    getMaxStage: getMaxStage,
+    getWildSingleBodyCap: getWildSingleBodyCap,
     getGrowthToNextSlot: getGrowthToNextSlot,
     getLevelProgress: getLevelProgress,
     simulatePureMushroomGrowth: simulatePureMushroomGrowth,

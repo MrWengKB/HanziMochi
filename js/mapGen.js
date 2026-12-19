@@ -214,7 +214,7 @@
           const words = HM.Data.findFormedWords(dataset, cand.char, ex.char);
           for (let k = 0; k < words.length; k++) {
             if (!simState.triggeredWords.has(words[k])) {
-              score += 20; // +2 growth
+              score += 10; // +1 growth
             }
           }
           if (!hasIni && HM.Pinyin.findSharedInitial(cand, ex)) {
@@ -250,21 +250,26 @@
   }
 
   /**
-   * Smartly select wild characters from effectivePool so the level always has
-   * rewarding composition/word/pinyin synergies alongside diverse strategic choices.
+   * Sample wild characters respecting the single-body (独体字) cap per stage:
+   * - Normal cap: at most ceil(stageLevel / 5) wild single-body characters on the map.
+   * - Exception: if non-single-body characters in effectivePool are insufficient to fill
+   *   the remaining slots, exhaust ALL available non-single-body characters first, and
+   *   only then backfill with remaining single-body characters from effectivePool.
+   * - Never spawns duplicate characters (stage max cap ensures pool.length >= requiredTeamSize).
    */
-  function sampleWildCharacters(dataset, effectivePool, starterEntry, count) {
-    const chosen = [];
-    const chosenSet = new Set([starterEntry.char]);
-
+  function sampleWildCharacters(dataset, effectivePool, starterEntry, count, stageLevel) {
     const poolWithoutStarter = effectivePool.filter(function (e) {
       return e.char !== starterEntry.char;
     });
+    const targetCount = Math.min(count, poolWithoutStarter.length);
+    if (targetCount <= 0) return [];
 
-    if (poolWithoutStarter.length === 0) {
-      for (let i = 0; i < count; i++) chosen.push(starterEntry);
-      return chosen;
-    }
+    const nonSinglePool = shuffle(poolWithoutStarter.filter(function (e) { return !e.isSingleBody; }));
+    const singlePool = shuffle(poolWithoutStarter.filter(function (e) { return e.isSingleBody; }));
+
+    const singleCap = HM.GameState.getWildSingleBodyCap(stageLevel);
+    const chosen = [];
+    const chosenSet = new Set([starterEntry.char]);
 
     const addIfNew = function (entry) {
       if (!entry || chosenSet.has(entry.char)) return false;
@@ -273,95 +278,76 @@
       return true;
     };
 
-    const shuffledPool = shuffle(poolWithoutStarter);
+    const pickSynergySubset = function (sourcePool, quota) {
+      if (quota <= 0 || sourcePool.length === 0) return;
+      const picked = [];
+      const localSet = new Set();
+      const tryPick = function (e) {
+        if (!e || chosenSet.has(e.char) || localSet.has(e.char) || picked.length >= quota) return false;
+        localSet.add(e.char);
+        picked.push(e);
+        return true;
+      };
 
-    // 1. Characters that can compose (组字) with starter (up to 2)
-    let starterCompAdded = 0;
-    for (let i = 0; i < shuffledPool.length && starterCompAdded < 2 && chosen.length < count; i++) {
-      const e = shuffledPool[i];
-      if (HM.Data.findComposition(starterEntry.char, e.char)) {
-        if (addIfNew(e)) starterCompAdded++;
-      }
-    }
-
-    // 2. Characters that can form a 2-char word (组词) with starter (up to 3)
-    let starterWordAdded = 0;
-    for (let i = 0; i < shuffledPool.length && starterWordAdded < 3 && chosen.length < count; i++) {
-      const e = shuffledPool[i];
-      if (HM.Data.findFormedWords(dataset, starterEntry.char, e.char).length > 0) {
-        if (addIfNew(e)) starterWordAdded++;
-      }
-    }
-
-    // 3. Pairwise composition opportunities among wild characters (up to 2 pairs)
-    const poolSet = new Set(poolWithoutStarter.map(function (e) { return e.char; }));
-    const shuffledRules = shuffle(HM.Data.COMPOSITION_RULES);
-    let pairsAdded = 0;
-    for (let i = 0; i < shuffledRules.length && pairsAdded < 2 && chosen.length + 2 <= count; i++) {
-      const a = shuffledRules[i][0];
-      const b = shuffledRules[i][1];
-      if (poolSet.has(a) && poolSet.has(b) && !chosenSet.has(a) && !chosenSet.has(b)) {
-        const ea = dataset.charMap.get(a);
-        const eb = dataset.charMap.get(b);
-        if (ea && eb) {
-          addIfNew(ea);
-          addIfNew(eb);
-          pairsAdded++;
+      // 1. Characters that compose with starter
+      for (let i = 0; i < sourcePool.length && picked.length < Math.min(quota, 2); i++) {
+        if (HM.Data.findCompositions(starterEntry.char, sourcePool[i].char).length > 0) {
+          tryPick(sourcePool[i]);
         }
       }
-    }
-
-    // 4. Pairwise word opportunities among wild characters (ensures solvability even in small pools)
-    let wordPairsAdded = 0;
-    for (let i = 0; i < shuffledPool.length && wordPairsAdded < 2 && chosen.length + 2 <= count; i++) {
-      const ea = shuffledPool[i];
-      if (chosenSet.has(ea.char)) continue;
-      for (let j = i + 1; j < shuffledPool.length; j++) {
-        const eb = shuffledPool[j];
-        if (chosenSet.has(eb.char)) continue;
-        if (HM.Data.findFormedWords(dataset, ea.char, eb.char).length > 0) {
-          addIfNew(ea);
-          addIfNew(eb);
-          wordPairsAdded++;
-          break;
+      // 2. Characters that form words with starter
+      let starterWords = 0;
+      for (let i = 0; i < sourcePool.length && starterWords < 3 && picked.length < quota; i++) {
+        if (HM.Data.findFormedWords(dataset, starterEntry.char, sourcePool[i].char).length > 0) {
+          if (tryPick(sourcePool[i])) starterWords++;
         }
       }
-    }
-
-    // 5. Characters sharing initial or final with starter (up to 2)
-    let pinyinAdded = 0;
-    for (let i = 0; i < shuffledPool.length && pinyinAdded < 2 && chosen.length < count; i++) {
-      const e = shuffledPool[i];
-      if (HM.Pinyin.findSharedInitial(starterEntry, e) || HM.Pinyin.findSharedFinal(starterEntry, e)) {
-        if (addIfNew(e)) pinyinAdded++;
-      }
-    }
-
-    // 6. Characters that form words with already chosen wild characters (up to 3)
-    let chainWordAdded = 0;
-    const anchorChars = chosen.slice();
-    for (let i = 0; i < shuffledPool.length && chainWordAdded < 3 && chosen.length < count; i++) {
-      const e = shuffledPool[i];
-      if (chosenSet.has(e.char)) continue;
-      for (let j = 0; j < anchorChars.length; j++) {
-        if (HM.Data.findFormedWords(dataset, anchorChars[j].char, e.char).length > 0) {
-          if (addIfNew(e)) chainWordAdded++;
-          break;
+      // 3. Characters sharing initial/final with starter
+      let starterPinyin = 0;
+      for (let i = 0; i < sourcePool.length && starterPinyin < 3 && picked.length < quota; i++) {
+        if (HM.Pinyin.findSharedInitial(starterEntry, sourcePool[i]) ||
+            HM.Pinyin.findSharedFinal(starterEntry, sourcePool[i])) {
+          if (tryPick(sourcePool[i])) starterPinyin++;
         }
       }
-    }
+      // 4. Pairwise word / composition / pinyin chains inside sourcePool
+      let chainCount = 0;
+      const anchors = picked.concat(chosen);
+      for (let i = 0; i < sourcePool.length && chainCount < Math.ceil(quota * 0.5) && picked.length < quota; i++) {
+        const cand = sourcePool[i];
+        if (chosenSet.has(cand.char) || localSet.has(cand.char)) continue;
+        for (let j = 0; j < anchors.length; j++) {
+          const anc = anchors[j];
+          if (HM.Data.findCompositions(anc.char, cand.char).length > 0 ||
+              HM.Data.findFormedWords(dataset, anc.char, cand.char).length > 0 ||
+              HM.Pinyin.findSharedInitial(anc, cand) ||
+              HM.Pinyin.findSharedFinal(anc, cand)) {
+            if (tryPick(cand)) chainCount++;
+            break;
+          }
+        }
+      }
+      // 5. Fill remaining quota with diverse characters from sourcePool
+      for (let i = 0; i < sourcePool.length && picked.length < quota; i++) {
+        tryPick(sourcePool[i]);
+      }
 
-    // 7. Fill remaining slots with diverse random characters from effectivePool
-    for (let i = 0; i < shuffledPool.length && chosen.length < count; i++) {
-      addIfNew(shuffledPool[i]);
-    }
+      picked.forEach(addIfNew);
+    };
 
-    // 8. If effectivePool itself is tiny (e.g. Grade 1 Lesson 1 with 10 chars), allow repeats
-    let safety = 0;
-    while (chosen.length < count && safety < 100) {
-      const pick = shuffledPool[safety % shuffledPool.length];
-      chosen.push(pick);
-      safety++;
+    const allowedSingles = Math.min(singleCap, singlePool.length);
+    const neededNonSingles = targetCount - allowedSingles;
+
+    if (nonSinglePool.length < neededNonSingles) {
+      // Exception: exhaust ALL non-single-body characters first, then backfill with single-body characters
+      nonSinglePool.forEach(addIfNew);
+      const remainingNeed = targetCount - chosen.length;
+      pickSynergySubset(singlePool, remainingNeed);
+    } else {
+      // Normal case: strictly cap single-body wild characters at ceil(stageLevel / 5)
+      pickSynergySubset(singlePool, allowedSingles);
+      const remainingNeed = targetCount - chosen.length;
+      pickSynergySubset(nonSinglePool, remainingNeed);
     }
 
     return shuffle(chosen);
@@ -373,8 +359,8 @@
   function generateMap(state, forcedBiomeId) {
     const stageLevel = state.stageLevel;
     const biome = forcedBiomeId ? getBiomeById(forcedBiomeId) : pickBiome();
-    const cols = Math.min(28, 22 + (stageLevel - 1) * 2);
-    const rows = Math.min(22, 16 + Math.min(6, stageLevel - 1));
+    const cols = Math.min(32, 22 + Math.floor((stageLevel - 1) * 1.2));
+    const rows = Math.min(24, 16 + Math.floor((stageLevel - 1) * 0.8));
     const width = cols * TILE_SIZE;
     const height = rows * TILE_SIZE;
 
@@ -517,21 +503,20 @@
     // verified against solvability so players must think yet never face an impossible board.
     const neededCompanions = state.requiredTeamSize - 1;
     let mushroomTarget = HM.GameState.getStrategicMushroomCount(stageLevel);
+    const maxUniqueWilds = Math.max(0, state.effectivePool.length - 1);
+    const desiredWilds = Math.max(neededCompanions + 4, Math.min(28, Math.max(12, neededCompanions * 2 + 4)));
     const wildTarget = Math.min(
-      24,
-      Math.min(
-        Math.floor(candidateTiles.length * 0.25),
-        Math.max(12, neededCompanions * 3 + 3)
-      )
+      maxUniqueWilds,
+      Math.min(Math.floor(candidateTiles.length * 0.28), desiredWilds)
     );
 
     const starterEntry = state.dataset.charMap.get(state.team[0].char) || state.effectivePool[0];
-    let wildEntries = sampleWildCharacters(state.dataset, state.effectivePool, starterEntry, wildTarget);
+    let wildEntries = sampleWildCharacters(state.dataset, state.effectivePool, starterEntry, wildTarget, stageLevel);
 
-    // Retry sampling up to 12 times to guarantee solvability under strict strategic mushroom count
+    // Retry sampling up to 14 times to guarantee solvability under strict strategic mushroom count
     let solvable = isBoardSolvable(state.dataset, starterEntry, wildEntries, stageLevel, mushroomTarget);
-    for (let attempt = 0; attempt < 12 && !solvable; attempt++) {
-      wildEntries = sampleWildCharacters(state.dataset, state.effectivePool, starterEntry, wildTarget);
+    for (let attempt = 0; attempt < 14 && !solvable; attempt++) {
+      wildEntries = sampleWildCharacters(state.dataset, state.effectivePool, starterEntry, wildTarget, stageLevel);
       solvable = isBoardSolvable(state.dataset, starterEntry, wildEntries, stageLevel, mushroomTarget);
     }
 

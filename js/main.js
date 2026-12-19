@@ -7,8 +7,10 @@
   const el = {
     startScreen: document.getElementById('start-screen'),
     gameScreen: document.getElementById('game-screen'),
-    gradeSelect: document.getElementById('grade-select'),
-    lessonSelect: document.getElementById('lesson-select'),
+    startGradeSelect: document.getElementById('start-grade-select'),
+    startLessonSelect: document.getElementById('start-lesson-select'),
+    endGradeSelect: document.getElementById('end-grade-select'),
+    endLessonSelect: document.getElementById('end-lesson-select'),
     scopeSummary: document.getElementById('scope-summary'),
     saveResumePanel: document.getElementById('save-resume-panel'),
     saveTimeBadge: document.getElementById('save-time-badge'),
@@ -58,6 +60,8 @@
     memberList: document.getElementById('member-list'),
 
     clearModal: document.getElementById('clear-modal'),
+    clearCard: document.getElementById('clear-card'),
+    clearRibbon: document.getElementById('clear-ribbon'),
     clearTitle: document.getElementById('clear-title'),
     clearSubtitle: document.getElementById('clear-subtitle'),
     clearTeamSize: document.getElementById('clear-team-size'),
@@ -68,6 +72,8 @@
     clearSynergySection: document.getElementById('clear-synergy-section'),
     clearSynergyChips: document.getElementById('clear-synergy-chips'),
     btnNextStage: document.getElementById('btn-next-stage'),
+    btnVictoryHome: document.getElementById('btn-victory-home'),
+    clearSecondaryRow: document.getElementById('clear-secondary-row'),
     btnReplayStage: document.getElementById('btn-replay-stage'),
     btnClearMenu: document.getElementById('btn-clear-menu'),
 
@@ -77,8 +83,12 @@
   };
 
   let dataset = null;
-  let selectedGrade = '';
-  let selectedLesson = '';
+  let selectedRange = {
+    startGrade: '',
+    startLesson: '',
+    endGrade: '',
+    endLesson: ''
+  };
   let effectivePool = [];
   let gameState = null;
   let renderer = null;
@@ -94,61 +104,111 @@
   let dirtyPosition = false;
   let softlockDismissed = false;
 
-  /* ==================== Curriculum Selection UI ==================== */
-  function populateGradeSelect() {
-    el.gradeSelect.innerHTML = '';
-    dataset.grades.forEach(function (g) {
+  /* ==================== Curriculum Range Selection UI ==================== */
+  function fillSelectOptions(selectEl, items) {
+    selectEl.innerHTML = '';
+    items.forEach(function (val) {
       const opt = document.createElement('option');
-      opt.value = g;
-      opt.textContent = g;
-      el.gradeSelect.appendChild(opt);
+      opt.value = val;
+      opt.textContent = val;
+      selectEl.appendChild(opt);
     });
-
-    // Restore user's previously chosen grade if available, else default to 一年级
-    const savedSnap = HM.Storage.loadSavedSnapshot();
-    const prefs = HM.Storage.loadPrefs();
-    const prefGrade = (savedSnap && savedSnap.curriculum && savedSnap.curriculum.grade)
-      || (prefs && prefs.grade)
-      || '';
-
-    if (prefGrade && dataset.grades.indexOf(prefGrade) !== -1) {
-      selectedGrade = prefGrade;
-    } else if (dataset.grades.indexOf('一年级') !== -1) {
-      selectedGrade = '一年级';
-    } else {
-      selectedGrade = dataset.grades[0] || '';
-    }
-    el.gradeSelect.value = selectedGrade;
-    populateLessonSelect(true);
   }
 
-  function populateLessonSelect(useFriendlyDefault) {
-    const lessons = dataset.lessonsByGrade[selectedGrade] || [];
-    el.lessonSelect.innerHTML = '';
-    lessons.forEach(function (l) {
-      const opt = document.createElement('option');
-      opt.value = l;
-      opt.textContent = l;
-      el.lessonSelect.appendChild(opt);
-    });
-
-    const savedSnap = useFriendlyDefault ? HM.Storage.loadSavedSnapshot() : null;
-    const prefs = useFriendlyDefault ? HM.Storage.loadPrefs() : null;
-    const prefLesson = (savedSnap && savedSnap.curriculum && savedSnap.curriculum.grade === selectedGrade && savedSnap.curriculum.lesson)
-      || (prefs && prefs.grade === selectedGrade && prefs.lesson)
-      || '';
-
-    if (prefLesson && lessons.indexOf(prefLesson) !== -1) {
-      selectedLesson = prefLesson;
-    } else if (useFriendlyDefault && selectedGrade === '一年级' && lessons.indexOf('第十课') !== -1) {
-      selectedLesson = '第十课';
-    } else if (lessons.length > 0) {
-      selectedLesson = lessons[lessons.length - 1];
-    } else {
-      selectedLesson = '';
+  function formatRangeLabel(range) {
+    if (!range || !range.startGrade) return '';
+    if (range.startGrade === range.endGrade && range.startLesson === range.endLesson) {
+      return range.startGrade + ' · ' + range.startLesson;
     }
-    el.lessonSelect.value = selectedLesson;
+    return range.startGrade + range.startLesson + ' ~ ' + range.endGrade + range.endLesson;
+  }
+
+  function syncRangeSelects(keepEndOnStartChange) {
+    const startIdx = HM.Data.getLessonIndex(dataset, selectedRange.startGrade, selectedRange.startLesson);
+    const endIdx = HM.Data.getLessonIndex(dataset, selectedRange.endGrade, selectedRange.endLesson);
+    if (startIdx > endIdx) {
+      if (keepEndOnStartChange) {
+        // User moved end before start -> pull start back to end
+        selectedRange.startGrade = selectedRange.endGrade;
+        selectedRange.startLesson = selectedRange.endLesson;
+        el.startGradeSelect.value = selectedRange.startGrade;
+        fillSelectOptions(el.startLessonSelect, dataset.lessonsByGrade[selectedRange.startGrade] || []);
+        el.startLessonSelect.value = selectedRange.startLesson;
+      } else {
+        // User moved start after end -> push end forward to start
+        selectedRange.endGrade = selectedRange.startGrade;
+        selectedRange.endLesson = selectedRange.startLesson;
+        el.endGradeSelect.value = selectedRange.endGrade;
+        fillSelectOptions(el.endLessonSelect, dataset.lessonsByGrade[selectedRange.endGrade] || []);
+        el.endLessonSelect.value = selectedRange.endLesson;
+      }
+    }
     updateScopePreview();
+  }
+
+  function populateRangeSelectors() {
+    fillSelectOptions(el.startGradeSelect, dataset.grades);
+    fillSelectOptions(el.endGradeSelect, dataset.grades);
+
+    const firstGrade = dataset.grades[0] || '一年级';
+    const firstLesson = (dataset.lessonsByGrade[firstGrade] && dataset.lessonsByGrade[firstGrade][0]) || '第一课';
+
+    const savedSnap = HM.Storage.loadSavedSnapshot();
+    const prefs = HM.Storage.loadPrefs();
+    const src = (savedSnap && savedSnap.curriculum && savedSnap.curriculum.startGrade)
+      ? savedSnap.curriculum
+      : (prefs && prefs.startGrade ? prefs : null);
+
+    // Default strictly to: 一年级第一课 ~ 一年级第一课
+    let sg = (src && dataset.grades.indexOf(src.startGrade) !== -1) ? src.startGrade : firstGrade;
+    let sLessons = dataset.lessonsByGrade[sg] || [];
+    let sl = (src && sLessons.indexOf(src.startLesson) !== -1) ? src.startLesson : (sLessons[0] || firstLesson);
+
+    let eg = (src && dataset.grades.indexOf(src.endGrade) !== -1) ? src.endGrade : sg;
+    let eLessons = dataset.lessonsByGrade[eg] || [];
+    let elsn = (src && eLessons.indexOf(src.endLesson) !== -1) ? src.endLesson : (eLessons[0] || sl);
+
+    if (HM.Data.getLessonIndex(dataset, sg, sl) > HM.Data.getLessonIndex(dataset, eg, elsn)) {
+      eg = sg;
+      elsn = sl;
+    }
+
+    selectedRange = { startGrade: sg, startLesson: sl, endGrade: eg, endLesson: elsn };
+
+    el.startGradeSelect.value = sg;
+    fillSelectOptions(el.startLessonSelect, dataset.lessonsByGrade[sg] || []);
+    el.startLessonSelect.value = sl;
+
+    el.endGradeSelect.value = eg;
+    fillSelectOptions(el.endLessonSelect, dataset.lessonsByGrade[eg] || []);
+    el.endLessonSelect.value = elsn;
+
+    updateScopePreview();
+  }
+
+  function updateScopePreview() {
+    effectivePool = HM.Data.getEffectivePoolRange(
+      dataset,
+      selectedRange.startGrade,
+      selectedRange.startLesson,
+      selectedRange.endGrade,
+      selectedRange.endLesson
+    );
+    const stats = HM.Data.getPoolStats(dataset, effectivePool);
+    const label = formatRangeLabel(selectedRange);
+
+    if (stats.maxStage <= 0) {
+      el.scopeSummary.innerHTML =
+        '当前范围 <strong>' + label + '</strong> 仅 ' + stats.totalChars + ' 字（至少需 4 字才可开局），请扩大范围。';
+      el.startBtn.disabled = true;
+      return;
+    }
+
+    el.scopeSummary.innerHTML =
+      '范围 <strong>' + label + '</strong>：共 <strong>' + stats.totalChars +
+      '</strong> 字（独体 <strong>' + stats.singleBodyCount + '</strong> / 非独体 <strong>' + stats.nonSingleBodyCount +
+      '</strong>）· 本次冒险共 <strong>' + stats.maxStage + '</strong> 关';
+    el.startBtn.disabled = false;
   }
 
   function refreshSavePanel() {
@@ -164,15 +224,25 @@
     const level = HM.GameState.getLevel(growth);
     const teamLen = (snap.team && snap.team.length) || 1;
     const reqSize = snap.requiredTeamSize || HM.GameState.getRequiredTeamSize(snap.stageLevel || 1);
+    const maxStage = snap.maxStage || HM.Data.CONFIG.MAX_STAGE_CAP;
+
+    // If saved snapshot already cleared the final stage, clear save cleanly
+    if (snap.stageCleared && snap.stageLevel >= maxStage) {
+      HM.Storage.clearSavedProgress();
+      el.saveResumePanel.classList.add('hidden');
+      el.startActionsResume.classList.add('hidden');
+      el.startActionsFresh.classList.remove('hidden');
+      return;
+    }
 
     el.saveTimeBadge.textContent = HM.Storage.formatSavedTime(snap.savedAt);
     if (snap.stageCleared) {
       el.saveMeta.textContent =
-        '第 ' + snap.stageLevel + ' 关已通关 · Lv.' + level + ' · 成长值 ' + growth.toFixed(1) + ' · 队伍 ' + teamLen + ' 人';
+        '第 ' + snap.stageLevel + '/' + maxStage + ' 关已通关 · Lv.' + level + ' · 成长值 ' + growth.toFixed(1);
       el.resumeBtnText.textContent = '继续第 ' + (snap.stageLevel + 1) + ' 关';
     } else {
       el.saveMeta.textContent =
-        '第 ' + snap.stageLevel + ' 关 · Lv.' + level + ' · 成长值 ' + growth.toFixed(1) + ' · 队伍 ' + teamLen + '/' + reqSize + ' 人';
+        '第 ' + snap.stageLevel + '/' + maxStage + ' 关 · Lv.' + level + ' · 成长值 ' + growth.toFixed(1) + ' · 队伍 ' + teamLen + '/' + reqSize + ' 人';
       el.resumeBtnText.textContent = '继续游戏';
     }
 
@@ -189,10 +259,12 @@
       more.textContent = '+' + (snap.team.length - 8);
       el.saveTeamPreview.appendChild(more);
     }
-    if (snap.curriculum && snap.curriculum.grade) {
+    if (snap.curriculum) {
       const scopeTag = document.createElement('span');
       scopeTag.className = 'save-scope-tag';
-      scopeTag.textContent = snap.curriculum.grade + ' · ' + (snap.curriculum.lesson || '');
+      scopeTag.textContent = snap.curriculum.startGrade
+        ? formatRangeLabel(snap.curriculum)
+        : (snap.curriculum.grade + ' · ' + (snap.curriculum.lesson || ''));
       el.saveTeamPreview.appendChild(scopeTag);
     }
 
@@ -203,20 +275,9 @@
 
   function persistCurrentGame() {
     if (!gameState || !gameState.map) return;
-    HM.Storage.saveProgress(gameState, selectedGrade, selectedLesson);
+    HM.Storage.saveProgress(gameState, selectedRange);
     dirtyPosition = false;
     moveSaveAccumulator = 0;
-  }
-
-  function updateScopePreview() {
-    effectivePool = HM.Data.getEffectivePool(dataset, selectedGrade, selectedLesson);
-    const stats = HM.Data.getPoolStats(dataset, effectivePool);
-    el.scopeSummary.innerHTML =
-      '生效字库至 <strong>' + selectedGrade + ' · ' + selectedLesson + '</strong>：共 ' +
-      '<strong>' + stats.totalChars + '</strong> 个汉字（独体字 <strong>' + stats.singleBodyCount +
-      '</strong> 个，可组词语 <strong>' + stats.wordCount +
-      '</strong> 个，合体组字 <strong>' + stats.compCount + '</strong> 组）';
-    el.startBtn.disabled = effectivePool.length === 0;
   }
 
   function updateDataBadge() {
@@ -260,9 +321,10 @@
     const yieldVal = HM.GameState.getMushroomYield(growth);
 
     const biome = gameState.map ? HM.MapGen.getBiomeById(gameState.map.biomeId) : null;
+    const stageStr = '第 ' + gameState.stageLevel + '/' + gameState.maxStage + ' 关';
     el.hudStage.textContent = biome
-      ? (biome.icon + ' 第 ' + gameState.stageLevel + ' 关 · ' + biome.shortName)
-      : ('第 ' + gameState.stageLevel + ' 关');
+      ? (biome.icon + ' ' + stageStr + ' · ' + biome.shortName)
+      : stageStr;
     el.hudLevel.textContent = 'Lv.' + level;
     el.hudGrowth.textContent = growth.toFixed(1);
     el.hudLevelBar.style.width = progressPct + '%';
@@ -455,7 +517,12 @@
 
   function openStageClearModal() {
     gameState.stageCleared = true;
-    persistCurrentGame();
+    const isAllCleared = gameState.stageLevel >= gameState.maxStage;
+    if (isAllCleared) {
+      HM.Storage.clearSavedProgress();
+    } else {
+      persistCurrentGame();
+    }
     inputCtrl.clearTarget();
     updateRecruitPreviewUI();
     HM.Audio.playStageClear();
@@ -463,9 +530,29 @@
     const growth = HM.GameState.round1(gameState.growth);
     const level = HM.GameState.getLevel(growth);
 
-    el.clearTitle.textContent = '第 ' + gameState.stageLevel + ' 关通关！';
-    el.clearSubtitle.textContent =
-      '队伍共聚集了 ' + gameState.team.length + ' 位字圆圆同伴（目标 ' + gameState.requiredTeamSize + ' 人）';
+    el.clearCard.classList.toggle('grand-victory', isAllCleared);
+    el.clearRibbon.classList.toggle('grand-victory', isAllCleared);
+
+    if (isAllCleared) {
+      el.clearRibbon.textContent = '🏆 恭喜全部通关！';
+      el.clearTitle.textContent = '大冒险圆满成功！';
+      el.clearSubtitle.textContent =
+        '你已成功征服「' + formatRangeLabel(selectedRange) + '」全部 ' + gameState.maxStage +
+        ' 关！最终一关聚集了 ' + gameState.team.length + ' 位字圆圆同伴！';
+      el.btnNextStage.classList.add('hidden');
+      el.clearSecondaryRow.classList.add('hidden');
+      el.btnVictoryHome.classList.remove('hidden');
+    } else {
+      el.clearRibbon.textContent = '🎉 闯关成功！';
+      el.clearTitle.textContent = '第 ' + gameState.stageLevel + '/' + gameState.maxStage + ' 关通关！';
+      el.clearSubtitle.textContent =
+        '队伍共聚集了 ' + gameState.team.length + ' 位字圆圆同伴（目标 ' + gameState.requiredTeamSize + ' 人）';
+      el.btnNextStage.textContent = '进入第 ' + (gameState.stageLevel + 1) + ' 关 →';
+      el.btnNextStage.classList.remove('hidden');
+      el.clearSecondaryRow.classList.remove('hidden');
+      el.btnVictoryHome.classList.add('hidden');
+    }
+
     el.clearTeamSize.textContent = gameState.team.length + ' 人';
     el.clearGrowth.textContent = growth.toFixed(1);
     el.clearLevel.textContent = 'Lv.' + level;
@@ -502,7 +589,6 @@
       });
     }
 
-    el.btnNextStage.textContent = '进入第 ' + (gameState.stageLevel + 1) + ' 关 →';
     el.clearModal.classList.remove('hidden');
   }
 
@@ -547,7 +633,7 @@
     el.helpModal.classList.add('hidden');
     el.toastContainer.innerHTML = '';
 
-    HM.Storage.savePrefs(selectedGrade, selectedLesson);
+    HM.Storage.savePrefs(selectedRange);
     gameState = HM.GameState.createStageState(dataset, effectivePool, stageLevel);
     gameState.map = HM.MapGen.generateMap(gameState);
 
@@ -556,7 +642,7 @@
 
     const biome = HM.MapGen.getBiomeById(gameState.map.biomeId);
     showToast(
-      biome.icon + ' ' + biome.name + ' · 第 ' + stageLevel + ' 关！初始字圆圆「' + gameState.team[0].char + '」，目标 ' + gameState.requiredTeamSize + ' 人！',
+      biome.icon + ' ' + biome.name + ' · 第 ' + stageLevel + '/' + gameState.maxStage + ' 关！初始字圆圆「' + gameState.team[0].char + '」，目标 ' + gameState.requiredTeamSize + ' 人！',
       'recruit',
       3200
     );
@@ -577,15 +663,22 @@
       return;
     }
 
-    selectedGrade = restored.grade;
-    el.gradeSelect.value = selectedGrade;
-    populateLessonSelect(false);
-    selectedLesson = restored.lesson;
-    el.lessonSelect.value = selectedLesson;
+    selectedRange = restored.range;
+    el.startGradeSelect.value = selectedRange.startGrade;
+    fillSelectOptions(el.startLessonSelect, dataset.lessonsByGrade[selectedRange.startGrade] || []);
+    el.startLessonSelect.value = selectedRange.startLesson;
+    el.endGradeSelect.value = selectedRange.endGrade;
+    fillSelectOptions(el.endLessonSelect, dataset.lessonsByGrade[selectedRange.endGrade] || []);
+    el.endLessonSelect.value = selectedRange.endLesson;
     effectivePool = restored.effectivePool;
     updateScopePreview();
 
     if (restored.state.stageCleared) {
+      if (restored.state.stageLevel >= restored.state.maxStage) {
+        HM.Storage.clearSavedProgress();
+        refreshSavePanel();
+        return;
+      }
       startStage(restored.state.stageLevel + 1);
       return;
     }
@@ -599,7 +692,7 @@
     persistCurrentGame();
 
     showToast(
-      '欢迎回来！已恢复第 ' + gameState.stageLevel + ' 关进度（队伍 ' + gameState.team.length + '/' + gameState.requiredTeamSize + ' 人）',
+      '欢迎回来！已恢复第 ' + gameState.stageLevel + '/' + gameState.maxStage + ' 关进度（队伍 ' + gameState.team.length + '/' + gameState.requiredTeamSize + ' 人）',
       'recruit',
       2800
     );
@@ -714,16 +807,36 @@
 
   /* ==================== Event Bindings & Init ==================== */
   function bindEvents() {
-    el.gradeSelect.addEventListener('change', function () {
-      selectedGrade = el.gradeSelect.value;
-      populateLessonSelect(false);
-      HM.Storage.savePrefs(selectedGrade, selectedLesson);
+    el.startGradeSelect.addEventListener('change', function () {
+      selectedRange.startGrade = el.startGradeSelect.value;
+      const lessons = dataset.lessonsByGrade[selectedRange.startGrade] || [];
+      fillSelectOptions(el.startLessonSelect, lessons);
+      selectedRange.startLesson = lessons[0] || '';
+      el.startLessonSelect.value = selectedRange.startLesson;
+      syncRangeSelects(false);
+      HM.Storage.savePrefs(selectedRange);
     });
 
-    el.lessonSelect.addEventListener('change', function () {
-      selectedLesson = el.lessonSelect.value;
-      updateScopePreview();
-      HM.Storage.savePrefs(selectedGrade, selectedLesson);
+    el.startLessonSelect.addEventListener('change', function () {
+      selectedRange.startLesson = el.startLessonSelect.value;
+      syncRangeSelects(false);
+      HM.Storage.savePrefs(selectedRange);
+    });
+
+    el.endGradeSelect.addEventListener('change', function () {
+      selectedRange.endGrade = el.endGradeSelect.value;
+      const lessons = dataset.lessonsByGrade[selectedRange.endGrade] || [];
+      fillSelectOptions(el.endLessonSelect, lessons);
+      selectedRange.endLesson = lessons[lessons.length - 1] || '';
+      el.endLessonSelect.value = selectedRange.endLesson;
+      syncRangeSelects(true);
+      HM.Storage.savePrefs(selectedRange);
+    });
+
+    el.endLessonSelect.addEventListener('change', function () {
+      selectedRange.endLesson = el.endLessonSelect.value;
+      syncRangeSelects(true);
+      HM.Storage.savePrefs(selectedRange);
     });
 
     el.startBtn.addEventListener('click', function () {
@@ -748,7 +861,8 @@
         try {
           dataset = HM.Data.parseCSVText(String(reader.result || ''), file.name);
           updateDataBadge();
-          populateGradeSelect();
+          populateRangeSelectors();
+          refreshSavePanel();
         } catch (err) {
           alert('CSV 解析失败：' + err.message);
         }
@@ -792,7 +906,9 @@
 
     const returnToMenu = function () {
       if (gameState) {
-        persistCurrentGame();
+        if (!(gameState.stageCleared && gameState.stageLevel >= gameState.maxStage)) {
+          persistCurrentGame();
+        }
         gameState.paused = true;
       }
       el.clearModal.classList.add('hidden');
@@ -804,24 +920,27 @@
     };
 
     document.addEventListener('visibilitychange', function () {
-      if (document.hidden && gameState) {
+      if (document.hidden && gameState && !(gameState.stageCleared && gameState.stageLevel >= gameState.maxStage)) {
         persistCurrentGame();
       }
     });
 
     global.addEventListener('pagehide', function () {
-      if (gameState) persistCurrentGame();
+      if (gameState && !(gameState.stageCleared && gameState.stageLevel >= gameState.maxStage)) persistCurrentGame();
     });
 
     global.addEventListener('beforeunload', function () {
-      if (gameState) persistCurrentGame();
+      if (gameState && !(gameState.stageCleared && gameState.stageLevel >= gameState.maxStage)) persistCurrentGame();
     });
 
     el.btnMenu.addEventListener('click', returnToMenu);
     el.btnClearMenu.addEventListener('click', returnToMenu);
+    el.btnVictoryHome.addEventListener('click', returnToMenu);
 
     el.btnNextStage.addEventListener('click', function () {
-      if (gameState) startStage(gameState.stageLevel + 1);
+      if (gameState && gameState.stageLevel < gameState.maxStage) {
+        startStage(gameState.stageLevel + 1);
+      }
     });
 
     el.btnReplayStage.addEventListener('click', function () {
@@ -879,7 +998,7 @@
     bindEvents();
     dataset = await HM.Data.loadDataset();
     updateDataBadge();
-    populateGradeSelect();
+    populateRangeSelectors();
     refreshSavePanel();
   }
 
