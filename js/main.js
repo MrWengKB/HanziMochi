@@ -24,7 +24,15 @@
     restartNewBtn: document.getElementById('restart-new-btn'),
     dataSourceBadge: document.getElementById('data-source-badge'),
     pwaInstallBtn: document.getElementById('pwa-install-btn'),
+    btnCsvFormat: document.getElementById('btn-csv-format'),
+    btnRestoreDefaultCsv: document.getElementById('btn-restore-default-csv'),
     csvFileInput: document.getElementById('csv-file-input'),
+    csvFormatModal: document.getElementById('csv-format-modal'),
+    btnCloseCsvFormat: document.getElementById('btn-close-csv-format'),
+    btnCsvFormatOk: document.getElementById('btn-csv-format-ok'),
+    btnDownloadCsvTemplate: document.getElementById('btn-download-csv-template'),
+    btnModalImportCsv: document.getElementById('btn-modal-import-csv'),
+    globalToast: document.getElementById('global-toast'),
 
     hudStage: document.getElementById('hud-stage'),
     hudLevel: document.getElementById('hud-level'),
@@ -103,6 +111,32 @@
   let moveSaveAccumulator = 0;
   let dirtyPosition = false;
   let softlockDismissed = false;
+  let globalToastTimer = null;
+
+  function showGlobalToast(message, isError) {
+    if (!el.globalToast) return;
+    el.globalToast.textContent = message;
+    el.globalToast.classList.toggle('is-error', !!isError);
+    el.globalToast.classList.add('show');
+    clearTimeout(globalToastTimer);
+    globalToastTimer = setTimeout(function () {
+      el.globalToast.classList.remove('show');
+    }, isError ? 3200 : 2200);
+  }
+
+  function downloadCsvTemplate() {
+    const content = '\uFEFF' + HM.Data.CSV_TEMPLATE_HEADER + '\r\n';
+    const blob = new Blob([content], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'hanzilist-template.csv';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    showGlobalToast('⬇️ 已下载空白模板 hanzilist-template.csv', false);
+  }
 
   /* ==================== Curriculum Range Selection UI ==================== */
   function fillSelectOptions(selectEl, items) {
@@ -853,21 +887,79 @@
       startStage(1);
     });
 
-    el.csvFileInput.addEventListener('change', function (e) {
+    const closeCsvFormat = function () {
+      if (el.csvFormatModal) el.csvFormatModal.classList.add('hidden');
+    };
+
+    if (el.btnCsvFormat) {
+      el.btnCsvFormat.addEventListener('click', function () {
+        if (el.csvFormatModal) el.csvFormatModal.classList.remove('hidden');
+      });
+    }
+    if (el.btnCloseCsvFormat) el.btnCloseCsvFormat.addEventListener('click', closeCsvFormat);
+    if (el.btnCsvFormatOk) el.btnCsvFormatOk.addEventListener('click', closeCsvFormat);
+    if (el.csvFormatModal) {
+      el.csvFormatModal.addEventListener('click', function (e) {
+        if (e.target === el.csvFormatModal) closeCsvFormat();
+      });
+    }
+    if (el.btnDownloadCsvTemplate) {
+      el.btnDownloadCsvTemplate.addEventListener('click', downloadCsvTemplate);
+    }
+    if (el.btnModalImportCsv) {
+      el.btnModalImportCsv.addEventListener('click', function () {
+        el.csvFileInput.click();
+      });
+    }
+    if (el.btnRestoreDefaultCsv) {
+      el.btnRestoreDefaultCsv.addEventListener('click', async function () {
+        dataset = await HM.Data.loadDataset();
+        el.btnRestoreDefaultCsv.classList.add('hidden');
+        updateDataBadge();
+        populateRangeSelectors();
+        refreshSavePanel();
+        showGlobalToast('✅ 已恢复内置默认字库（共 ' + dataset.entries.length + ' 字）', false);
+      });
+    }
+
+    el.csvFileInput.addEventListener('change', async function (e) {
       const file = e.target.files && e.target.files[0];
+      el.csvFileInput.value = '';
       if (!file) return;
-      const reader = new FileReader();
-      reader.onload = function () {
-        try {
-          dataset = HM.Data.parseCSVText(String(reader.result || ''), file.name);
-          updateDataBadge();
-          populateRangeSelectors();
-          refreshSavePanel();
-        } catch (err) {
-          alert('CSV 解析失败：' + err.message);
+      try {
+        let text = '';
+        if (typeof file.arrayBuffer === 'function') {
+          const buf = await file.arrayBuffer();
+          text = HM.Data.decodeCSVBuffer(buf);
+        } else {
+          text = await new Promise(function (resolve, reject) {
+            const reader = new FileReader();
+            reader.onload = function () { resolve(String(reader.result || '')); };
+            reader.onerror = function () { reject(new Error('文件读取失败')); };
+            reader.readAsText(file, 'utf-8');
+          });
         }
-      };
-      reader.readAsText(file, 'utf-8');
+        dataset = HM.Data.parseCSVText(text, file.name);
+        if (el.btnRestoreDefaultCsv) el.btnRestoreDefaultCsv.classList.remove('hidden');
+        closeCsvFormat();
+        updateDataBadge();
+        populateRangeSelectors();
+        refreshSavePanel();
+        showGlobalToast('✅ 已导入字库「' + file.name + '」，共 ' + dataset.entries.length + ' 字', false);
+      } catch (err) {
+        showGlobalToast('❌ 导入失败：' + (err && err.message ? err.message : '请检查 CSV 格式'), true);
+      }
+    });
+
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') {
+        if (el.csvFormatModal && !el.csvFormatModal.classList.contains('hidden')) {
+          closeCsvFormat();
+        } else if (el.helpModal && !el.helpModal.classList.contains('hidden')) {
+          el.helpModal.classList.add('hidden');
+          if (gameState) gameState.paused = false;
+        }
+      }
     });
 
     el.confirmRecruitBtn.addEventListener('click', function () {

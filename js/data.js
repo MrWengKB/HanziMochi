@@ -290,6 +290,26 @@
     return list.length > 0 ? list[0] : null;
   }
 
+  const CSV_TEMPLATE_HEADER = '生字,拼音1,拼音2,声母1,声母2,韵母1,韵母2,汉字结构,年级,课次,可配词';
+
+  /**
+   * Auto-detect UTF-8 or GBK (common when saving CSV from Chinese Excel / WPS).
+   */
+  function decodeCSVBuffer(buffer) {
+    if (typeof TextDecoder === 'undefined') {
+      return '';
+    }
+    try {
+      return new TextDecoder('utf-8', { fatal: true }).decode(buffer);
+    } catch (_) {
+      try {
+        return new TextDecoder('gbk').decode(buffer);
+      } catch (_2) {
+        return new TextDecoder('utf-8').decode(buffer);
+      }
+    }
+  }
+
   /**
    * Minimal RFC-4180 CSV line splitter supporting quoted fields.
    */
@@ -314,6 +334,9 @@
       }
     }
     result.push(current);
+    if (result.length === 1 && result[0].indexOf('，') !== -1) {
+      return result[0].split('，');
+    }
     return result;
   }
 
@@ -425,6 +448,10 @@
       if (!charMap.has(hanzi)) {
         charMap.set(hanzi, entry);
       }
+    }
+
+    if (entries.length === 0) {
+      throw new Error('未识别到有效生字行，请检查第一行表头是否包含「生字」列');
     }
 
     // Add supplemental curated 2-char word bank (from js/words.js + built-in fallback EXTRA_WORDS)
@@ -551,7 +578,9 @@
 
   HM.Data = {
     CONFIG: CONFIG,
+    CSV_TEMPLATE_HEADER: CSV_TEMPLATE_HEADER,
     COMPOSITION_RULES: COMPOSITION_RULES,
+    decodeCSVBuffer: decodeCSVBuffer,
     loadDataset: loadDataset,
     parseCSVText: parseCSVText,
     getLessonIndex: getLessonIndex,

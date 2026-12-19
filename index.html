@@ -115,10 +115,12 @@
         <span id="data-source-badge" class="data-badge">加载字库中...</span>
         <div class="footer-actions">
           <button id="pwa-install-btn" class="pwa-install-btn hidden" type="button">📲 安装 App</button>
-          <label class="csv-upload-btn" title="手动选择本地 hanzilist.csv">
-            导入本地 CSV
+          <button id="btn-csv-format" class="csv-action-btn" type="button" title="查看自定义 CSV 字库格式并下载空白模板">📋 字库格式</button>
+          <label class="csv-upload-btn" title="选择本地 CSV 字库文件">
+            📂 导入字库
             <input id="csv-file-input" type="file" accept=".csv,text/csv" hidden>
           </label>
+          <button id="btn-restore-default-csv" class="csv-action-btn hidden" type="button" title="恢复内置默认字库">恢复默认</button>
           <a class="csv-upload-btn" href="privacy.html">隐私政策</a>
         </div>
       </div>
@@ -308,6 +310,93 @@
       <button id="btn-help-ok" class="btn-primary full-width">我知道了，继续冒险！</button>
     </div>
   </div>
+
+  <!-- CSV Format Guide & Template Download Modal -->
+  <div id="csv-format-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="csv-format-title">
+    <div class="modal-card format-card">
+      <div class="modal-header">
+        <h2 id="csv-format-title">📋 字库格式说明</h2>
+        <button id="btn-close-csv-format" class="icon-btn" aria-label="关闭">✕</button>
+      </div>
+      <div class="format-body">
+        <p class="fmt-intro">
+          自定义字库是一个 CSV 文件，<strong>每行一个生字</strong>，共 11 列，用英文逗号 <code>,</code> 分隔（保留第 1 行表头）：
+        </p>
+        <div class="fmt-table-wrap">
+          <table class="fmt-table">
+            <thead>
+              <tr>
+                <th>列名</th>
+                <th>要求</th>
+                <th>说明与示例</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>生字</code></td>
+                <td><span class="fmt-req">必填</span></td>
+                <td>单个汉字，如 <code>人</code>、<code>的</code>（兼容列名 <code>汉字</code>）</td>
+              </tr>
+              <tr>
+                <td><code>拼音1</code></td>
+                <td><span class="fmt-req">必填</span></td>
+                <td>主要读音（建议带声调），如 <code>rén</code>、<code>de</code></td>
+              </tr>
+              <tr>
+                <td><code>拼音2</code></td>
+                <td><span class="fmt-opt">选填</span></td>
+                <td>多音字第二读音，如 <code>dì</code></td>
+              </tr>
+              <tr>
+                <td><code>声母1/2</code><br><code>韵母1/2</code></td>
+                <td><span class="fmt-opt">选填</span></td>
+                <td>留空时游戏会自动根据拼音拆分，填写则优先采用</td>
+              </tr>
+              <tr>
+                <td><code>汉字结构</code></td>
+                <td><span class="fmt-opt">选填</span></td>
+                <td>含 <code>独体</code> 计为独体字，其他（如 <code>左右</code>）或留空为非独体字</td>
+              </tr>
+              <tr>
+                <td><code>年级</code> / <code>课次</code></td>
+                <td><span class="fmt-opt">选填</span></td>
+                <td>用于主页范围筛选，如 <code>一年级</code>、<code>第一课</code></td>
+              </tr>
+              <tr>
+                <td><code>可配词</code></td>
+                <td><span class="fmt-opt">选填</span></td>
+                <td>二字词语，用<strong>空格</strong>隔开，如 <code>大人 人们</code>（叠加内置万词库）</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="fmt-label">示例：</div>
+        <pre class="fmt-example">生字,拼音1,拼音2,声母1,声母2,韵母1,韵母2,汉字结构,年级,课次,可配词
+人,rén,,r,,en,,独体,一年级,第一课,大人 人们 家人
+口,kǒu,,k,,ou,,独体,一年级,第一课,门口 人口
+的,de,dì,d,d,e,i,左右,一年级,第二课,</pre>
+
+        <ul class="fmt-tips">
+          <li>第 1 行表头需保留；<code>声母/韵母</code> 可留空由游戏自动解析</li>
+          <li>至少包含 <strong>4 个生字</strong> 才可开始游戏</li>
+          <li>字段内若含英文逗号，请用英文双引号包起，如 <code>"a,b"</code></li>
+          <li>可用 Excel / WPS 编辑后「另存为 CSV」，自动兼容 UTF-8 与 GBK 编码</li>
+        </ul>
+      </div>
+
+      <div class="format-actions">
+        <div class="format-actions-row">
+          <button id="btn-download-csv-template" class="btn-secondary" type="button">⬇️ 下载空白模板</button>
+          <button id="btn-modal-import-csv" class="btn-primary format-import-btn" type="button">📂 选择 CSV 导入</button>
+        </div>
+        <button id="btn-csv-format-ok" class="btn-secondary full-width" type="button">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Global Toast (Start Screen / Import Feedback) -->
+  <div id="global-toast" class="global-toast" role="status" aria-live="polite"></div>
 
   <!-- Scripts loaded in dependency order (works on both HTTP servers and direct file://) -->
   <script src="js/pinyin.js"></script>
