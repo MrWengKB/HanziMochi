@@ -126,6 +126,10 @@
 
   function downloadCsvTemplate() {
     const content = '\uFEFF' + HM.Data.CSV_TEMPLATE_HEADER + '\r\n';
+    if (global.AndroidApp && typeof global.AndroidApp.saveTextFile === 'function') {
+      global.AndroidApp.saveTextFile('hanzilist-template.csv', content);
+      return;
+    }
     const blob = new Blob([content], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');

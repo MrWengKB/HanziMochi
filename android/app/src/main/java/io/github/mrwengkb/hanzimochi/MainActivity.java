@@ -18,6 +18,8 @@ import android.provider.Settings;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
@@ -35,8 +37,10 @@ import org.json.JSONObject;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 
 public class MainActivity extends Activity {
 
@@ -46,12 +50,17 @@ public class MainActivity extends Activity {
             "https://appassets.androidplatform.net/assets/www/index.html";
     private static final String PREFS = "update";
     private static final String KEY_IGNORED = "ignoredVersion";
+    private static final int REQ_OPEN_FILE = 1001;
+    private static final int REQ_SAVE_FILE = 1002;
 
     private WebView webView;
     private final Handler main = new Handler(Looper.getMainLooper());
     private long downloadId = -1;
     private File pendingApk;
     private BroadcastReceiver downloadReceiver;
+    private ValueCallback<Uri[]> pendingFileCallback;
+    private String pendingSaveContent;
+    private String pendingSaveFilename;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -83,6 +92,28 @@ public class MainActivity extends Activity {
                 } catch (android.content.ActivityNotFoundException ignored) {
                 }
                 return true;
+            }
+        });
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> filePathCallback,
+                                             FileChooserParams fileChooserParams) {
+                if (pendingFileCallback != null) {
+                    pendingFileCallback.onReceiveValue(null);
+                    pendingFileCallback = null;
+                }
+                pendingFileCallback = filePathCallback;
+                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType("*/*");
+                try {
+                    startActivityForResult(intent, REQ_OPEN_FILE);
+                    return true;
+                } catch (Exception e) {
+                    pendingFileCallback = null;
+                    toast("无法打开系统文件选择器");
+                    return false;
+                }
             }
         });
         webView.addJavascriptInterface(new AppBridge(), "AndroidApp");
@@ -154,15 +185,74 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_OPEN_FILE) {
+            if (pendingFileCallback != null) {
+                Uri[] results = (resultCode == RESULT_OK && data != null && data.getData() != null)
+                        ? new Uri[]{ data.getData() }
+                        : null;
+                pendingFileCallback.onReceiveValue(results);
+                pendingFileCallback = null;
+            }
+            return;
+        }
+        if (requestCode == REQ_SAVE_FILE) {
+            String content = pendingSaveContent;
+            String filename = pendingSaveFilename;
+            pendingSaveContent = null;
+            pendingSaveFilename = null;
+            if (resultCode == RESULT_OK && data != null && data.getData() != null && content != null) {
+                try (OutputStream os = getContentResolver().openOutputStream(data.getData())) {
+                    if (os != null) {
+                        os.write(content.getBytes(StandardCharsets.UTF_8));
+                        os.flush();
+                        toast("已保存模板：" + (filename != null ? filename : "hanzilist-template.csv"));
+                    }
+                } catch (Exception e) {
+                    toast("保存模板失败，请重试");
+                }
+            }
+        }
+    }
+
+    @Override
     protected void onDestroy() {
+        if (pendingFileCallback != null) {
+            pendingFileCallback.onReceiveValue(null);
+            pendingFileCallback = null;
+        }
         if (downloadReceiver != null) {
             try { unregisterReceiver(downloadReceiver); } catch (Exception ignored) { }
         }
         super.onDestroy();
     }
 
-    /** 网页里调用：window.AndroidApp.checkUpdate() / getVersion() */
+    /** 网页里调用：window.AndroidApp.saveTextFile() / checkUpdate() / getVersion() */
     private class AppBridge {
+        @JavascriptInterface
+        public void saveTextFile(String filename, String content) {
+            final String safeName = (filename != null && !filename.trim().isEmpty())
+                    ? filename.trim()
+                    : "hanzilist-template.csv";
+            final String safeContent = content != null ? content : "";
+            main.post(() -> {
+                pendingSaveContent = safeContent;
+                pendingSaveFilename = safeName;
+                Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType("text/csv");
+                intent.putExtra(Intent.EXTRA_TITLE, safeName);
+                try {
+                    startActivityForResult(intent, REQ_SAVE_FILE);
+                } catch (Exception e) {
+                    pendingSaveContent = null;
+                    pendingSaveFilename = null;
+                    toast("无法打开文件保存窗口");
+                }
+            });
+        }
+
         @JavascriptInterface
         public void checkUpdate() { if (BuildConfig.SELF_UPDATE) main.post(() -> checkForUpdate(true)); }
 

@@ -22,7 +22,7 @@
 | `ANDROID_KEY_PASSWORD` | Key 密码 |
 
 配置完成后，进入仓库 **Actions › Android build (AAB) › Run workflow**（或每次推送 `main` 时自动触发）：
-* 自动生成已签名的 **`HanziMochi-v1.0.1.aab`**（仅构建 Google Play 专用 `play` 渠道 `.aab`，不构建 `.apk`；无自更新代码、无 `REQUEST_INSTALL_PACKAGES` 权限、无统计 SDK）。
+* 自动生成已签名的 **`HanziMochi-v1.0.1.aab`**（仅构建 Google Play 专用 `play` 渠道 `.aab`，不构建 `.apk`；**零联网权限**、无自更新代码、无 `REQUEST_INSTALL_PACKAGES` 权限、无统计 SDK，且原生支持系统文件选择器导入自定义 CSV 与保存空白模板）。
 * 自动发布到仓库 **Releases** 页面，同时也会保留在 Actions 的 **Artifacts** 中可直接下载。
 
 > 未配置 Secret 时，GitHub Actions 仍会验证构建并输出 debug 版 `.aab` 供检查，但上传 Google Play 必须使用配置 Secret 后生成的 **release 签名版 `HanziMochi-v1.0.1.aab`**。
