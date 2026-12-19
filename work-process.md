@@ -125,6 +125,11 @@ HanziMochi/
 - **单一源码复用**：`android/app/build.gradle` 的 `copyWebAssets` 任务在 `preBuild` 时自动把根目录网页、脚本、样式、音频、图标与 `hanzilist.csv` 复制进 `assets/www/`，网页改动零成本同步至 App。
 - **纯本地离线加载**：`MainActivity.java` 使用 `androidx.webkit.WebViewAssetLoader` 拦截 `https://appassets.androidplatform.net/assets/www/` 本地资产；`android/app/src/play/AndroidManifest.xml` 使用 `tools:node="remove"` 移除 `INTERNET` 与 `REQUEST_INSTALL_PACKAGES` 权限。
 - **原生文件导入/导出**：重写 `WebChromeClient.onShowFileChooser` 调起 `ACTION_OPEN_DOCUMENT` 支持 `<input type="file">` 选本地 CSV；暴露 `@JavascriptInterface saveTextFile()` 调起 `ACTION_CREATE_DOCUMENT` 保存带 UTF-8 BOM 的空白 CSV 模板，全程无需任何存储权限。
+- - **本地运行方式**：
+  ```bash
+  python3 -m http.server 8765
+  ```
+  浏览器打开 `http://localhost:8765/` 即可体验完整字库（直接双击 `index.html` 也可运行内置测试字库并支持手动导入 CSV）。
 
 ---
 
