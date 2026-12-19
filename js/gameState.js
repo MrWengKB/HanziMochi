@@ -182,11 +182,13 @@
 
   /**
    * Recruit a wild HanziMochi companion and resolve all synergy bonuses with
-   * full multi-member multipliers AND cascading checks for newly composed companions:
-   * 1. Composition (组字): EVERY matching existing member spawns its composed companion
-   *    (e.g. 口 + 耳 with 门 -> spawns both 问 and 闻), and each newly born companion
-   *    joins the queue so it also triggers words / pinyin / further compositions!
-   * 2. Word formation (组词): EVERY unique newly formed 2-char word awards +2 (N matches = 2×N).
+   * full multi-member multipliers:
+   * 1. Composition (组字): ONLY the actively recruited character checks composition against
+   *    EVERY existing member (e.g. 口 + 耳 with 门 -> spawns both 问 and 闻).
+   *    Newly composed companions do NOT trigger further cascading compositions during this
+   *    recruitment (no chain composition like 一+人->大->天/夫), though they DO join the team
+   *    and can compose with future newly recruited members.
+   * 2. Word formation (组词): EVERY unique newly formed 2-char word awards +1 (N matches = 1×N).
    * 3. Pinyin matching: EVERY existing member sharing an initial awards +0.5 (N matches = 0.5×N),
    *    and EVERY existing member sharing a final awards +0.5 (M matches = 0.5×M).
    *    Matching both initial & final with the same member (e.g. 闻 & 问) awards 0.5×2 = +1.0!
@@ -243,58 +245,62 @@
       const existingMembers = state.team.slice();
       state.team.push(incoming);
 
-      // 1. Composition (组字 / 合体): check against EVERY existing member (supports multi-output pairs like 十+口->古/叶)
-      for (let i = 0; i < existingMembers.length; i++) {
-        const existing = existingMembers[i];
-        const composedList = HM.Data.findCompositions(incoming.char, existing.char);
-        if (!composedList || composedList.length === 0) continue;
+      // 1. Composition (组字 / 合体): only the actively recruited character triggers composition
+      // against existing members (no cascading composition from newly generated characters;
+      // generated characters still participate when future characters are recruited).
+      if (incoming.origin === 'recruit') {
+        for (let i = 0; i < existingMembers.length; i++) {
+          const existing = existingMembers[i];
+          const composedList = HM.Data.findCompositions(incoming.char, existing.char);
+          if (!composedList || composedList.length === 0) continue;
 
-        const pairKey = incoming.char < existing.char
-          ? incoming.char + '|' + existing.char
-          : existing.char + '|' + incoming.char;
+          const pairKey = incoming.char < existing.char
+            ? incoming.char + '|' + existing.char
+            : existing.char + '|' + incoming.char;
 
-        for (let cIdx = 0; cIdx < composedList.length; cIdx++) {
-          const composedChar = composedList[cIdx];
-          const ruleKey = pairKey + '>' + composedChar;
-          if (state.triggeredCompositions.has(ruleKey)) continue;
-          if (teamCharSet.has(composedChar)) continue;
+          for (let cIdx = 0; cIdx < composedList.length; cIdx++) {
+            const composedChar = composedList[cIdx];
+            const ruleKey = pairKey + '>' + composedChar;
+            if (state.triggeredCompositions.has(ruleKey)) continue;
+            if (teamCharSet.has(composedChar)) continue;
 
-          // Target composed character may be beyond the selected grade/lesson scope,
-          // as long as it exists in the full hanzilist.csv dataset.
-          const composedEntry = state.dataset.charMap.get(composedChar);
-          if (!composedEntry) continue;
+            // Target composed character may be beyond the selected grade/lesson scope,
+            // as long as it exists in the full hanzilist.csv dataset.
+            const composedEntry = state.dataset.charMap.get(composedChar);
+            if (!composedEntry) continue;
 
-          state.triggeredCompositions.add(ruleKey);
-          teamCharSet.add(composedChar);
+            state.triggeredCompositions.add(ruleKey);
+            teamCharSet.add(composedChar);
 
-          const isBeyondScope = state.effectiveCharSet
-            ? !state.effectiveCharSet.has(composedChar)
-            : false;
-          const formulaText = existing.char + ' + ' + incoming.char + ' = ' + composedChar;
-          const bornMember = {
-            char: composedEntry.char,
-            pinyin: composedEntry.pinyin,
-            displayPinyin: composedEntry.displayPinyin,
-            initials: composedEntry.initials.slice(),
-            finals: composedEntry.finals.slice(),
-            origin: 'compose',
-            formula: formulaText + (isBeyondScope ? ('（超纲解锁·' + composedEntry.grade + '）') : ''),
-            joinedAt: Date.now()
-          };
-          joinQueue.push(bornMember);
+            const isBeyondScope = state.effectiveCharSet
+              ? !state.effectiveCharSet.has(composedChar)
+              : false;
+            const formulaText = existing.char + ' + ' + incoming.char + ' = ' + composedChar;
+            const bornMember = {
+              char: composedEntry.char,
+              pinyin: composedEntry.pinyin,
+              displayPinyin: composedEntry.displayPinyin,
+              initials: composedEntry.initials.slice(),
+              finals: composedEntry.finals.slice(),
+              origin: 'compose',
+              formula: formulaText + (isBeyondScope ? ('（超纲解锁·' + composedEntry.grade + '）') : ''),
+              joinedAt: Date.now()
+            };
+            joinQueue.push(bornMember);
 
-          state.stats.compositions.push(formulaText);
-          const ev = {
-            type: 'compose',
-            formula: formulaText,
-            bornChar: composedChar,
-            beyondScope: isBeyondScope,
-            text: isBeyondScope
-              ? ('✨ 合体组字：' + formulaText + '（解锁' + composedEntry.grade + '新字）！新同伴加入！')
-              : ('✨ 合体组字：' + formulaText + '！新同伴加入！')
-          };
-          events.push(ev);
-          state.stageLog.unshift(ev);
+            state.stats.compositions.push(formulaText);
+            const ev = {
+              type: 'compose',
+              formula: formulaText,
+              bornChar: composedChar,
+              beyondScope: isBeyondScope,
+              text: isBeyondScope
+                ? ('✨ 合体组字：' + formulaText + '（解锁' + composedEntry.grade + '新字）！新同伴加入！')
+                : ('✨ 合体组字：' + formulaText + '！新同伴加入！')
+            };
+            events.push(ev);
+            state.stageLog.unshift(ev);
+          }
         }
       }
 
