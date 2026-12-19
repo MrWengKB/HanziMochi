@@ -21,11 +21,11 @@
 | `ANDROID_KEY_ALIAS` | Key 别名 |
 | `ANDROID_KEY_PASSWORD` | Key 密码 |
 
-配置完成后，进入仓库 **Actions › Android build (APK + AAB) › Run workflow**（或下次推送 `main` 时自动触发）：
-* 自动生成已签名的 **`HanziMochi-v1.0.0.aab`**（`play` 渠道，无自更新代码、无 `REQUEST_INSTALL_PACKAGES` 权限、无统计 SDK）和 `HanziMochi-v1.0.0.apk`（`github` 渠道）。
+配置完成后，进入仓库 **Actions › Android build (AAB) › Run workflow**（或每次推送 `main` 时自动触发）：
+* 自动生成已签名的 **`HanziMochi-v1.0.1.aab`**（仅构建 Google Play 专用 `play` 渠道 `.aab`，不构建 `.apk`；无自更新代码、无 `REQUEST_INSTALL_PACKAGES` 权限、无统计 SDK）。
 * 自动发布到仓库 **Releases** 页面，同时也会保留在 Actions 的 **Artifacts** 中可直接下载。
 
-> 未配置 Secret 时，GitHub Actions 仍会验证构建并输出 debug 版 `.aab` 供检查，但上传 Google Play 必须使用配置 Secret 后生成的 **release 签名版 `HanziMochi-v1.0.0.aab`**。
+> 未配置 Secret 时，GitHub Actions 仍会验证构建并输出 debug 版 `.aab` 供检查，但上传 Google Play 必须使用配置 Secret 后生成的 **release 签名版 `HanziMochi-v1.0.1.aab`**。
 
 ---
 
@@ -33,7 +33,7 @@
 
 | Play Console 上传项 | 本地文件路径 | 规格要求 | 状态 |
 | :--- | :--- | :--- | :--- |
-| **App Bundle (`.aab`)** | GitHub Releases `v1.0.0` 中的 `HanziMochi-v1.0.0.aab` | 已签名 release `play` 版本 | CI 自动构建 |
+| **App Bundle (`.aab`)** | GitHub Releases `v1.0.1` 中的 `HanziMochi-v1.0.1.aab` | 已签名 release `play` 版本（不构建 `.apk`） | CI 自动构建 |
 | **应用图标（App icon）** | `play-store/icon-512.png` | `512 × 512` PNG（字圆圆 Mochi 不透明满铺背景，无白边） | 已就绪 |
 | **置顶大图（Feature graphic）** | `play-store/feature-graphic.png` | `1024 × 500` PNG（无文字绘本插画） | 已就绪 |
 | **手机截图 1（选课开始页）** | `play-store/screenshots/1-start.png` | `1080 × 1920` PNG（9:16 竖屏） | 已就绪 |
@@ -186,11 +186,11 @@
 2. **完成“设置您的应用”清单**：按第 2、3、4 节填完应用内容、商店设置与主要商品详情，上传 `play-store/icon-512.png`、`play-store/feature-graphic.png` 与 `play-store/screenshots/1-start.png` 至 `5-snow-clear.png`。
 3. **上传 `.aab`（测试 › 内部测试）**：
    * 选择由 Google 管理签名密钥（**Play 应用签名 / Play App Signing**）。
-   * 上传 GitHub Releases 下载的 **`HanziMochi-v1.0.0.aab`**。
+   * 上传 GitHub Releases 下载的 **`HanziMochi-v1.0.1.aab`**。
    * 版本说明（Release notes）：
-     * `zh-CN`：`《字圆圆冒险记》首个正式版本上线：内置一至四年级 1184 字词库、合体组字/组词/声韵母联动玩法、6 套手绘主题地图与本地自动存档。`
-     * `en-US`：`Initial release of HanziMochi: 1,184 primary-school Chinese characters, character composition & word/Pinyin synergies, 6 themed biomes, and offline auto-save.`
+     * `zh-CN`：`《字圆圆冒险记》v1.0.1：全新微笑字圆圆应用图标、自由起止课次范围选择、非连环合体组字与组词平衡优化、自定义 CSV 字库格式指引与空白模板下载。`
+     * `en-US`：`HanziMochi v1.0.1: new smiling Mochi icon, flexible lesson range selector, refined composition & word balance, and CSV format guide with blank template download.`
 4. **封闭测试（个人开发者账号必做）**：
    * 在「测试 › 封闭测试」创建发布轨道（可从内部测试直接升级），邀请至少 **12 名测试者** 连续参与测试 **14 天** 后即可申请开通正式版（Production）发布权限。
 5. **后续发版更新**：
-   * 只需修改 `android/version.properties` 递增 `VERSION_NAME`（如 `1.0.1`）和 `VERSION_CODE`（如 `2`），推送到 `main` 后 GitHub Actions 会自动生成新的 `HanziMochi-v1.0.1.aab` 并发布到 GitHub Releases，下载后上传 Play Console 即可。
+   * 只需修改 `android/version.properties` 递增 `VERSION_NAME`（如 `1.0.2`）和 `VERSION_CODE`（如 `3`），推送到 `main` 后 GitHub Actions 会自动生成新的 `HanziMochi-v1.0.2.aab` 并发布到 GitHub Releases，下载后上传 Play Console 即可。

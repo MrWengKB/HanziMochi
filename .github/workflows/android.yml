@@ -1,4 +1,4 @@
-name: Android build (APK + AAB)
+name: Android build (AAB)
 
 on:
   push:
@@ -27,15 +27,14 @@ jobs:
         run: |
           echo "name=$(grep '^VERSION_NAME=' android/version.properties | cut -d= -f2)" >> "$GITHUB_OUTPUT"
 
-      - name: Build debug APK and AAB (no signing secrets yet)
+      - name: Build debug AAB (no signing secrets yet)
         if: env.HAS_SIGNING != 'true'
         working-directory: android
         run: |
-          echo "::warning::Signing secrets are not set. Building debug APK/AAB only; configure ANDROID_KEYSTORE_* secrets to build signed release AAB for Google Play."
+          echo "::warning::Signing secrets are not set. Building debug AAB only; configure ANDROID_KEYSTORE_* secrets to build signed release AAB for Google Play."
           chmod +x gradlew
-          ./gradlew --no-daemon assembleGithubDebug bundlePlayDebug
+          ./gradlew --no-daemon bundlePlayDebug
           mkdir -p ../dist
-          cp app/build/outputs/apk/github/debug/app-github-debug.apk ../dist/HanziMochi-v${{ steps.ver.outputs.name }}-debug.apk
           cp app/build/outputs/bundle/playDebug/app-play-debug.aab ../dist/HanziMochi-v${{ steps.ver.outputs.name }}-debug.aab
           ls -la ../dist
 
@@ -45,7 +44,7 @@ jobs:
           echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/release.jks"
           echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
 
-      - name: Build signed APK and AAB
+      - name: Build signed release AAB
         if: env.HAS_SIGNING == 'true'
         working-directory: android
         env:
@@ -54,30 +53,25 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon assembleGithubRelease bundlePlayRelease
+          ./gradlew --no-daemon bundlePlayRelease
           mkdir -p ../dist
-          cp app/build/outputs/apk/github/release/app-github-release.apk ../dist/HanziMochi-v${{ steps.ver.outputs.name }}.apk
           cp app/build/outputs/bundle/playRelease/app-play-release.aab ../dist/HanziMochi-v${{ steps.ver.outputs.name }}.aab
           ls -la ../dist
 
-      - name: Upload build artifacts (APK + AAB)
+      - name: Upload build artifact (AAB)
         uses: actions/upload-artifact@v4
         with:
-          name: HanziMochi-android-v${{ steps.ver.outputs.name }}
-          path: dist/*
+          name: HanziMochi-aab-v${{ steps.ver.outputs.name }}
+          path: dist/*.aab
 
-      - name: Publish GitHub release (signed APK and AAB)
+      - name: Publish GitHub release (signed AAB)
         if: env.HAS_SIGNING == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="v${{ steps.ver.outputs.name }}"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-              gh release upload "$TAG" dist/*.apk dist/*.aab --clobber
-            else
-              echo "Release $TAG already exists; bump android/version.properties to publish a new one."
-            fi
+            gh release upload "$TAG" dist/*.aab --clobber
           else
-            gh release create "$TAG" dist/*.apk dist/*.aab --title "字圆圆冒险记 $TAG" --notes "安卓版 $TAG：APK 可直接安装（带检查更新）；AAB 用于上传 Google Play（按 Play 政策不含自动更新与统计工具）。"
+            gh release create "$TAG" dist/*.aab --title "字圆圆冒险记 $TAG" --notes "Google Play 专用签名 AAB（$TAG，不含自动更新与统计 SDK）。"
           fi

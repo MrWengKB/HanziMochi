@@ -1539,3 +1539,67 @@ body {
     grid-template-columns: 1fr;
   }
 }
+
+/* Compact landscape viewports (e.g. 7-inch tablets at ~600px height) */
+@media (max-height: 650px) and (min-width: 641px) {
+  .start-screen {
+    padding: 10px 16px;
+  }
+
+  .start-card {
+    padding: 16px 22px 14px;
+    border-radius: 24px;
+  }
+
+  .brand-badge {
+    margin-bottom: 8px;
+  }
+
+  .brand-mochi {
+    width: 52px;
+    height: 48px;
+    font-size: 24px;
+  }
+
+  .brand-titles h1 {
+    font-size: 24px;
+  }
+
+  .intro-desc {
+    font-size: 13px;
+    margin-bottom: 10px;
+  }
+
+  .curriculum-panel {
+    padding: 10px 12px;
+    margin-bottom: 10px;
+  }
+
+  .range-row select {
+    padding: 7px 10px;
+    font-size: 13.5px;
+  }
+
+  .scope-summary {
+    margin-top: 7px;
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+
+  .rules-strip {
+    margin-bottom: 11px;
+  }
+
+  .rule-chip {
+    padding: 7px 9px;
+  }
+
+  .btn-primary {
+    padding: 10px 20px;
+    font-size: 15.5px;
+  }
+
+  .data-footer {
+    margin-top: 10px;
+  }
+}
