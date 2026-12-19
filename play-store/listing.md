@@ -34,7 +34,7 @@
 | Play Console 上传项 | 本地文件路径 | 规格要求 | 状态 |
 | :--- | :--- | :--- | :--- |
 | **App Bundle (`.aab`)** | GitHub Releases `v1.0.0` 中的 `HanziMochi-v1.0.0.aab` | 已签名 release `play` 版本 | CI 自动构建 |
-| **应用图标（App icon）** | `play-store/icon-512.png` | `512 × 512` PNG（不透明满铺背景，无白边） | 已就绪 |
+| **应用图标（App icon）** | `play-store/icon-512.png` | `512 × 512` PNG（字圆圆 Mochi 不透明满铺背景，无白边） | 已就绪 |
 | **置顶大图（Feature graphic）** | `play-store/feature-graphic.png` | `1024 × 500` PNG（无文字绘本插画） | 已就绪 |
 | **手机截图 1（选课开始页）** | `play-store/screenshots/1-start.png` | `1080 × 1920` PNG（9:16 竖屏） | 已就绪 |
 | **手机截图 2（草原探索）** | `play-store/screenshots/2-meadow.png` | `1080 × 1920` PNG（9:16 竖屏） | 已就绪 |
@@ -61,7 +61,7 @@
 
 * **简短说明（最多 80 字，当前 35 字）**：
   ```
-  化身独体字圆圆，吃蘑菇成长，用合体组字、组词与拼音巧选同伴闯关！
+  化身可爱字圆圆，吃蘑菇成长，用合体组字、组词与拼音巧选同伴闯关！
   ```
 
 * **完整说明（最多 4000 字）**：
@@ -71,9 +71,9 @@
   在有限的蘑菇资源下，不能无脑拉人入队——你需要仔细观察底部“队伍成员板”中已有的汉字，在草原、沙滩、森林、山地、雪原与樱花丘陵间穿梭，主动思考字形、词义与读音，挑选收益最高的汉字同伴壮大队伍，最终开启出口闯关！
 
   【核心玩法特色】
-  • 贴合小学课次字库：内置一至四年级共 1184 个常用汉字，可自由选择年级与课次（自动累计之前所有课次），循序渐进巩固识字。
-  • 合体组字惊喜连连：新同伴与队伍已有成员凑成新字（如「日 + 月 = 明」「女 + 子 = 好」），立即免费诞生新同伴加入队伍，不占用招募名额！
-  • 组词与拼音双重联动：成功组成二字词语奖励成长值 +2；不论声调，同声母或同韵母各奖励成长值 +0.5，在“观察—联想—决策”中加深汉字记忆。
+  • 贴合小学课次字库：内置一至四年级共 1184 个常用汉字，可自由选择起始与结束年级课次范围，循序渐进巩固识字。
+  • 合体组字惊喜连连：新同伴与队伍已有成员凑成新字（如「日 + 月 = 明」「女 + 子 = 好」），立即免费诞生新同伴加入队伍，不占用招募名额，还支持超纲解锁全字库汉字！
+  • 组词与拼音双重联动：成功组成二字词语奖励成长值 +1；不论声调，同声母或同韵母各奖励成长值 +0.5，多重匹配叠加倍数奖励，在“观察—联想—决策”中加深汉字记忆。
   • 策略资源张力：每关蘑菇数量精准控制，无法仅靠吃蘑菇蛮力通关，同时保证每关都有多条可解路径，鼓励动脑筋。
   • 防误触不剧透设计：靠近野生字圆圆先弹出预览卡片，确认后才消耗名额，不直接剧透答案，把完整的思考空间留给孩子。
   • 6 套手绘绘本生态：晨露草原、暖阳沙滩、秘境森林、云端山地、极光雪原、樱花丘陵轮番登场，每关都是新鲜风景。
@@ -96,12 +96,12 @@
   ```
   HanziMochi is a cozy 2D top-down Chinese character (Hanzi) exploration and strategy collection game designed for primary-school learners, families, and anyone practicing Mandarin literacy.
 
-  Play as a cute single-component Hanzi mochi! Because mushrooms on each map are carefully budgeted, you cannot simply recruit every character you meet. Instead, check your Team Board at the bottom of the screen and think strategically about character structure, vocabulary, and Pinyin to grow your team and unlock the exit gate.
+  Play as a cute Hanzi mochi! Because mushrooms on each map are carefully budgeted, you cannot simply recruit every character you meet. Instead, check your Team Board at the bottom of the screen and think strategically about character structure, vocabulary, and Pinyin to grow your team and unlock the exit gate.
 
   KEY FEATURES
-  • Curriculum-Aligned Character Bank: Includes 1,184 primary-school Chinese characters across Grades 1–4. Pick any grade and lesson to include all characters learned up to that lesson.
+  • Curriculum-Aligned Character Bank: Includes 1,184 primary-school Chinese characters across Grades 1–4. Pick any start and end grade/lesson range to focus on the exact characters you want to practice.
   • Character Composition (组字): Pair two characters that combine into a new character (e.g., 日 + 月 = 明) to spawn a bonus companion for free without using a recruitment slot!
-  • Word Formation & Pinyin Matching: Form valid 2-character Chinese words (+2 growth) or match the same Pinyin initial or final regardless of tone (+0.5 each) to level up faster.
+  • Word Formation & Pinyin Matching: Form valid 2-character Chinese words (+1 growth) or match the same Pinyin initial or final regardless of tone (+0.5 each), with combo multipliers when matching multiple teammates!
   • Spoiler-Free Preview: Walk near a wild Hanzi mochi to preview the character and Pinyin before confirming recruitment—avoiding accidental clicks while leaving the thinking to the player.
   • 6 Handcrafted Storybook Biomes: Explore sunlit meadows, sandy beaches, pine forests, highland mountains, snowy tundras, and cherry blossom hills.
   • Offline, Auto-Saved & Family-Safe: Automatic local progress saving, 100% offline play, no accounts, no ads, no in-app purchases, and zero data collection.
