@@ -664,6 +664,7 @@
       lastTimestamp = performance.now();
       rafId = requestAnimationFrame(gameLoop);
     }
+    HM.Audio.startBgm();
   }
 
   function startStage(stageLevel) {
@@ -1001,6 +1002,7 @@
     });
 
     const returnToMenu = function () {
+      HM.Audio.stopBgm();
       if (gameState) {
         if (!(gameState.stageCleared && gameState.stageLevel >= gameState.maxStage)) {
           persistCurrentGame();

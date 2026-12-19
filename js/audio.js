@@ -3,8 +3,20 @@
 
   const HM = (global.HM = global.HM || {});
 
+  const BGM_SRC = './audio/bgm-happy-lullaby.mp3'; // Happy Lullaby (song17) by cynicmusic, CC0
+  const BGM_VOLUME = 0.16;
+  const BGM_INTERVAL_MS = 5000;
+
   let ctx = null;
   let muted = false;
+
+  // Background music state
+  let bgmEl = null;
+  let bgmGain = null;
+  let bgmGraphConnected = false;
+  let bgmWanted = false;
+  let bgmIntervalTimer = null;
+  let bgmWaitingUnlock = false;
 
   function ensureContext() {
     if (muted) return null;
@@ -17,6 +29,124 @@
       ctx.resume().catch(function () {});
     }
     return ctx;
+  }
+
+  function clearBgmTimer() {
+    if (bgmIntervalTimer !== null) {
+      clearTimeout(bgmIntervalTimer);
+      bgmIntervalTimer = null;
+    }
+  }
+
+  function ensureBgmElement() {
+    if (bgmEl) return bgmEl;
+    if (typeof global.Audio === 'undefined') return null;
+
+    const el = new global.Audio(BGM_SRC);
+    el.preload = 'auto';
+    el.loop = false; // Manual 5-second interval loop on 'ended'
+    el.volume = BGM_VOLUME;
+
+    el.addEventListener('ended', function () {
+      clearBgmTimer();
+      if (!bgmWanted || muted || (typeof document !== 'undefined' && document.hidden)) {
+        return;
+      }
+      bgmIntervalTimer = setTimeout(function () {
+        bgmIntervalTimer = null;
+        if (!bgmWanted || muted || (typeof document !== 'undefined' && document.hidden)) {
+          return;
+        }
+        el.currentTime = 0;
+        attemptBgmPlay();
+      }, BGM_INTERVAL_MS);
+    });
+
+    bgmEl = el;
+    return bgmEl;
+  }
+
+  /**
+   * Route BGM through a Web Audio GainNode on http/https so low volume (0.16)
+   * is honored reliably even on iOS Safari where HTMLAudioElement.volume is read-only.
+   */
+  function attachBgmGainIfSupported() {
+    if (bgmGraphConnected || !bgmEl) return;
+    const proto = global.location && global.location.protocol;
+    if (proto !== 'http:' && proto !== 'https:') return;
+
+    const c = ensureContext();
+    if (!c || typeof c.createMediaElementSource !== 'function') return;
+    try {
+      const src = c.createMediaElementSource(bgmEl);
+      bgmGain = c.createGain();
+      bgmGain.gain.value = BGM_VOLUME;
+      src.connect(bgmGain);
+      bgmGain.connect(c.destination);
+      bgmEl.volume = 1;
+      bgmGraphConnected = true;
+    } catch (_) {
+      bgmEl.volume = BGM_VOLUME;
+    }
+  }
+
+  function bindUnlockOnce() {
+    if (bgmWaitingUnlock || typeof document === 'undefined') return;
+    bgmWaitingUnlock = true;
+    const unlock = function () {
+      bgmWaitingUnlock = false;
+      document.removeEventListener('pointerdown', unlock, true);
+      document.removeEventListener('keydown', unlock, true);
+      if (bgmWanted && !muted && !document.hidden) {
+        attemptBgmPlay();
+      }
+    };
+    document.addEventListener('pointerdown', unlock, true);
+    document.addEventListener('keydown', unlock, true);
+  }
+
+  function attemptBgmPlay() {
+    if (!bgmWanted || muted) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    const el = ensureBgmElement();
+    if (!el) return;
+
+    attachBgmGainIfSupported();
+    if (ctx && ctx.state === 'suspended') {
+      ctx.resume().catch(function () {});
+    }
+    if (bgmGain) {
+      bgmGain.gain.value = BGM_VOLUME;
+    } else {
+      el.volume = BGM_VOLUME;
+    }
+
+    if (!el.paused && !el.ended) return;
+    if (el.ended) el.currentTime = 0;
+
+    const playPromise = el.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch(function () {
+        bindUnlockOnce();
+      });
+    }
+  }
+
+  function pauseBgmInternal() {
+    clearBgmTimer();
+    if (bgmEl && !bgmEl.paused) {
+      try { bgmEl.pause(); } catch (_) {}
+    }
+  }
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) {
+        pauseBgmInternal();
+      } else if (bgmWanted && !muted) {
+        attemptBgmPlay();
+      }
+    });
   }
 
   function playTone(freq, duration, type, volume, delay, slideToFreq) {
@@ -40,9 +170,38 @@
   }
 
   const Audio = {
+    BGM_VOLUME: BGM_VOLUME,
+    BGM_INTERVAL_MS: BGM_INTERVAL_MS,
+
     isMuted: function () { return muted; },
-    setMuted: function (val) { muted = !!val; },
-    toggleMute: function () { muted = !muted; return muted; },
+
+    setMuted: function (val) {
+      muted = !!val;
+      if (muted) {
+        pauseBgmInternal();
+      } else if (bgmWanted) {
+        attemptBgmPlay();
+      }
+    },
+
+    toggleMute: function () {
+      Audio.setMuted(!muted);
+      return muted;
+    },
+
+    startBgm: function () {
+      bgmWanted = true;
+      if (muted) return;
+      // If already playing or resting inside the 5-second interval between plays, keep current flow
+      if (bgmIntervalTimer !== null) return;
+      if (bgmEl && !bgmEl.paused && !bgmEl.ended) return;
+      attemptBgmPlay();
+    },
+
+    stopBgm: function () {
+      bgmWanted = false;
+      pauseBgmInternal();
+    },
 
     playMushroom: function () {
       playTone(420, 0.11, 'sine', 0.13, 0, 660);

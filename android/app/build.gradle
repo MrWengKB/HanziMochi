@@ -70,7 +70,7 @@ android {
 // 把仓库根目录的网页文件打包进 APK / AAB（网页仍是唯一源码）
 def copyWebAssets = tasks.register('copyWebAssets', Copy) {
     from(rootProject.file('..')) {
-        include 'index.html', 'privacy.html', 'css/**', 'js/**', 'icons/**', 'favicon.svg', 'manifest.webmanifest', 'hanzilist.csv'
+        include 'index.html', 'privacy.html', 'css/**', 'js/**', 'audio/**', 'icons/**', 'favicon.svg', 'manifest.webmanifest', 'hanzilist.csv'
     }
     into "$buildDir/generated/webassets/www"
     // 如未来网页添加了 Google Analytics，App 构建时自动移除以保持零数据收集

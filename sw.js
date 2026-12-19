@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hanzimochi-v20';
+const CACHE_NAME = 'hanzimochi-v21';
 
 const PRECACHE_ASSETS = [
   './',
@@ -18,6 +18,7 @@ const PRECACHE_ASSETS = [
   './js/renderer.js',
   './js/main.js',
   './hanzilist.csv',
+  './audio/bgm-happy-lullaby.mp3',
   './icons/apple-touch-icon.png',
   './icons/icon-192.png',
   './icons/icon-512.png',
