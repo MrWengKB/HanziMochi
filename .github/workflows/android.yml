@@ -35,7 +35,7 @@ jobs:
           chmod +x gradlew
           ./gradlew --no-daemon assembleGithubDebug
           mkdir -p ../dist
-          cp app/build/outputs/apk/github/debug/app-github-debug.apk ../dist/HanziMochi-v${{ steps.ver.outputs.name }}-debug.apk
+          cp app/build/outputs/apk/github/debug/app-github-debug.apk ../dist/HanziMochi_latest.apk
           ls -la ../dist
 
       - name: Decode keystore
@@ -55,14 +55,14 @@ jobs:
           chmod +x gradlew
           ./gradlew --no-daemon assembleGithubRelease
           mkdir -p ../dist
-          cp app/build/outputs/apk/github/release/app-github-release.apk ../dist/HanziMochi-v${{ steps.ver.outputs.name }}.apk
+          cp app/build/outputs/apk/github/release/app-github-release.apk ../dist/HanziMochi_latest.apk
           ls -la ../dist
 
       - name: Upload build artifact (APK)
         uses: actions/upload-artifact@v4
         with:
-          name: HanziMochi-apk-v${{ steps.ver.outputs.name }}
-          path: dist/*.apk
+          name: HanziMochi-apk
+          path: dist/HanziMochi_latest.apk
 
       - name: Publish GitHub release (signed APK)
         if: env.HAS_SIGNING == 'true'
@@ -71,7 +71,12 @@ jobs:
         run: |
           TAG="v${{ steps.ver.outputs.name }}"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/*.apk --clobber
+            gh release upload "$TAG" dist/HanziMochi_latest.apk --clobber
           else
-            gh release create "$TAG" dist/*.apk --title "字圆圆冒险记 $TAG" --notes "安卓版 $TAG：APK 可直接安装。"
+            gh release create "$TAG" dist/HanziMochi_latest.apk --title "字圆圆冒险记 $TAG" --notes "安卓版 $TAG：APK 可直接安装。" --latest
           fi
+          for old_tag in $(gh release list --limit 50 --json tagName --jq '.[].tagName'); do
+            if [ "$old_tag" != "$TAG" ]; then
+              gh release delete "$old_tag" --cleanup-tag -y || true
+            fi
+          done
